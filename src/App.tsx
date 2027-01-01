@@ -15,6 +15,7 @@ import { startVoiceCapture } from './voice';
 import { buildDailyPlan, buildWeeklyPlanSummary } from './planning';
 import { analyzeLife, type AnalyticsGoal } from './analytics';
 import { getDailyRoutineReminder, type AutomationPreferences } from './automation';
+import AITaskAssistant from './ai/AITaskAssistant';
 import {
   buildDailySchedule,
   DEFAULT_WAKE_TIME,
@@ -355,6 +356,10 @@ function App() {
     if (stop) setVoiceStatus('Listening… speak your task');
   };
 
+  const addAITask = (task: Task) => {
+    setTasks(current => [task, ...current]);
+  };
+
   const addTask = () => {
     if (!title.trim() || duration < 5 || !taskDate) return;
 
@@ -678,6 +683,8 @@ function App() {
         </header>
 
         {storageError && <div className="schedule-alert conflict-alert" role="alert">{storageError}</div>}
+
+        <AITaskAssistant projects={projects} onCreateTask={addAITask} />
 
         {active === 'Calendar' ? (
           <section className="calendar-page">

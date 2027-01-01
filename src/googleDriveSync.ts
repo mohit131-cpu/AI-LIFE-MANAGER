@@ -124,7 +124,8 @@ export async function syncLifeOSData(localData: LifeOSData, localUpdatedAt: numb
     return { data: localData, updatedAt: localUpdatedAt, direction: 'uploaded' };
   }
   const remote = await readSnapshot(remoteFile.id);
-  // A device that has never synced must adopt the existing cloud snapshot first.\n  // Treating a fresh device's current timestamp as newer could overwrite the owner's data.\n  if (localUpdatedAt <= 0 || remote.updatedAt > localUpdatedAt) {
+  // A device that has never synced must adopt the existing cloud snapshot first.
+  // Treating a fresh device's current timestamp as newer could overwrite the owner's data.\n  if (localUpdatedAt <= 0 || remote.updatedAt > localUpdatedAt) {
     return { data: remote.data, updatedAt: remote.updatedAt, direction: 'downloaded' };
   }
   if (localUpdatedAt > remote.updatedAt) {

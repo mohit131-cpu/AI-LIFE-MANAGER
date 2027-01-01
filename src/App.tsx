@@ -96,7 +96,7 @@ function App() {
       setDriveMessage('Connecting to Google Drive…');
       await connectGoogleDrive(GOOGLE_CLIENT_ID);
       const savedAt = Number(localStorage.getItem('lifeos-local-updated-at') || 0);
-      const localAt = savedAt || Date.now();
+      const localAt = savedAt;
       const result = await syncLifeOSData(data, localAt);
       if (result.direction === 'downloaded') {
         applyingRemote.current = true;

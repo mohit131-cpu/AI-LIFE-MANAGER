@@ -4,7 +4,7 @@ import type { LifeOSData } from './storage';
 
 const defaults: LifeOSData = {
   tasks: [], projects: [], goals: [],
-  settings: { wakeTime: '10:00', sleepTime: '03:00', language: 'en', dailyWorkHours: 8, breakMinutes: 15 }
+  settings: { wakeTime: '10:00', sleepTime: '03:00', breakMinutes: 15 }
 };
 function memoryStorage(values: Record<string, string>) {
   const data = { ...values };

@@ -98,7 +98,7 @@ function App() {
       await connectGoogleDrive(GOOGLE_CLIENT_ID, silent);
       const savedAt = Number(localStorage.getItem('lifeos-local-updated-at') || 0);
       const localAt = savedAt;
-      const result = await syncLifeOSData(data, localAt);
+      const result = await syncWithReconnect(data, localAt);
       if (result.direction === 'downloaded') {
         applyingRemote.current = true;
         await writeLifeOSData(result.data);
@@ -115,6 +115,18 @@ function App() {
     }
   };
 
+  const syncWithReconnect = async (currentData: LifeOSData, localAt: number) => {
+    try {
+      return await syncLifeOSData(currentData, localAt);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (!/401|403/.test(message)) throw error;
+      // Google access tokens expire; silently renew using the browser's existing Google session.
+      await connectGoogleDrive(GOOGLE_CLIENT_ID, true);
+      return await syncLifeOSData(currentData, localAt);
+    }
+  };
+
   const refreshDriveNow = async () => {
     if (refreshingDrive) return;
     setRefreshingDrive(true);
@@ -125,7 +137,7 @@ function App() {
       }
       setDriveMessage('Refreshing from Google Drive…');
       const localAt = Number(localStorage.getItem('lifeos-local-updated-at') || 0);
-      const result = await syncLifeOSData(latestData.current, localAt);
+      const result = await syncWithReconnect(latestData.current, localAt);
       if (result.direction === 'downloaded') {
         applyingRemote.current = true;
         await writeLifeOSData(result.data);
@@ -163,7 +175,7 @@ function App() {
       busy = true;
       try {
         const localAt = Number(localStorage.getItem('lifeos-local-updated-at') || Date.now());
-        const result = await syncLifeOSData(latestData.current, localAt);
+        const result = await syncWithReconnect(latestData.current, localAt);
         if (result.direction === 'downloaded') {
           applyingRemote.current = true;
           await writeLifeOSData(result.data);

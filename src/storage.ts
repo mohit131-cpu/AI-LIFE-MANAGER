@@ -72,6 +72,17 @@ export async function readLifeOSData(): Promise<LifeOSData | null> {
   } finally { db.close(); }
 }
 
+export function createSerialWriteQueue<T>() {
+  let queue: Promise<void> = Promise.resolve();
+  return (operation: () => Promise<T>): Promise<T> => {
+    const result = queue.then(operation, operation);
+    queue = result.then(() => undefined, () => undefined);
+    return result;
+  };
+}
+
+const enqueueDatabaseWrite = createSerialWriteQueue<void>();
+
 async function persistLifeOSData(data: LifeOSData): Promise<void> {
   const db = await openDatabase();
   try {

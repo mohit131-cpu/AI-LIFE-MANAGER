@@ -1,7 +1,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Activity, CalendarDays, CheckCircle2, Circle,
+  Activity, CalendarDays, CheckCircle2, Circle, Pencil,
   Clock3, LayoutDashboard, Plus, Search, Settings,
   Sparkles, Target, Trash2, FolderKanban, X
 } from 'lucide-react';
@@ -144,6 +144,8 @@ function App() {
   const [priority, setPriority] = useState<Priority>('medium');
   const [duration, setDuration] = useState(30);
   const [showForm, setShowForm] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [taskNotes, setTaskNotes] = useState('');
 
   useEffect(() => {
     localStorage.setItem('lifeos-tasks', JSON.stringify(tasks));
@@ -186,12 +188,28 @@ function App() {
   }, [tasks, search, active]);
 
   const addTask = () => {
-    if (!title.trim() || duration < 5) return;
+    if (!title.trim() || duration < 5 || !taskDate) return;
+
+    if (editingTaskId) {
+      setTasks(prev => prev.map(task => task.id === editingTaskId
+        ? { ...task, title: title.trim(), notes: taskNotes.trim(), date: taskDate, duration, priority, project }
+        : task
+      ));
+      setEditingTaskId(null);
+      setTitle('');
+      setTaskNotes('');
+      setTaskDate(today());
+      setProject('Personal');
+      setPriority('medium');
+      setDuration(30);
+      setShowForm(false);
+      return;
+    }
 
     const newTask: Task = {
       id: crypto.randomUUID(),
       title: title.trim(),
-      notes: '',
+      notes: taskNotes.trim(),
       date: taskDate,
       startTime: settings.wakeTime,
       duration,
@@ -203,11 +221,23 @@ function App() {
 
     setTasks(prev => [newTask, ...prev]);
     setTitle('');
+    setTaskNotes('');
     setTaskDate(today());
     setProject('Personal');
     setPriority('medium');
     setDuration(30);
     setShowForm(false);
+  };
+
+  const openTaskEditor = (task: Task) => {
+    setEditingTaskId(task.id);
+    setTitle(task.title);
+    setTaskNotes(task.notes || '');
+    setTaskDate(task.date);
+    setProject(task.project);
+    setPriority(task.priority);
+    setDuration(task.duration);
+    setShowForm(true);
   };
 
   const toggleTask = (id: string) => {
@@ -832,7 +862,15 @@ function App() {
 
                   <button
                     className="delete-button"
-                    onClick={() => deleteTask(task.id)}
+                    onClick={() => openTaskEditor(task)}
+                    aria-label="Edit task"
+                  >
+                    <Pencil size={15} />
+                  </button>
+
+                  <button
+                    className="delete-button"
+                    onClick={() => deleteTask(task.id)
                     aria-label="Delete task"
                   >
                     <Trash2 size={16} />
@@ -847,7 +885,7 @@ function App() {
           <div className="modal-backdrop">
             <div className="task-modal">
               <div className="section-header">
-                <h2>Create a task</h2>
+                <h2>{editingTaskId ? 'Edit task' : 'Create a task'}</h2>
                 <button
                   className="delete-button"
                   onClick={() => setShowForm(false)}
@@ -863,6 +901,9 @@ function App() {
                 value={title}
                 onChange={e => setTitle(e.target.value)}
               />
+
+              <label className="project-form-label">Notes</label>
+              <textarea value={taskNotes} onChange={e => setTaskNotes(e.target.value)} placeholder="Optional details or next action" rows={3} />
 
               <label className="project-form-label">Task date</label>
               <input type="date" value={taskDate} onChange={e => setTaskDate(e.target.value)} />
@@ -902,7 +943,7 @@ function App() {
                   onClick={addTask}
                   disabled={!title.trim() || duration < 5}
                 >
-                  Save task
+                  {editingTaskId ? 'Update task' : 'Save task'}
                 </button>
               </div>
             </div>

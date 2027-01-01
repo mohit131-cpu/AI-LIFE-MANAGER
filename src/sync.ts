@@ -15,7 +15,7 @@ export type SyncResult =
   | { status: 'uploaded'; snapshot: RemoteSnapshot }
   | { status: 'downloaded'; snapshot: RemoteSnapshot }
   | { status: 'up-to-date'; snapshot: RemoteSnapshot | null }
-  | { status: 'conflict'; local: RemoteSnapshot; remote: RemoteSnapshot };
+  | { status: 'conflict'; local: Omit<RemoteSnapshot, 'revision'>; remote: RemoteSnapshot };
 
 export class SyncConflictError extends Error {
   constructor(readonly remote: RemoteSnapshot) {
@@ -29,7 +29,7 @@ export function createSyncSnapshot(data: LifeOSData, updatedAt = Date.now()): Om
 }
 
 export async function syncLifeOS(
-  local: RemoteSnapshot,
+  local: Omit<RemoteSnapshot, 'revision'>,
   transport: SyncTransport,
   lastSyncedRevision: string | null,
   direction: 'automatic' | 'upload' | 'download' = 'automatic'

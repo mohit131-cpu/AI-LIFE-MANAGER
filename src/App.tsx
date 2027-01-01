@@ -16,6 +16,18 @@ import {
 
 const today = () => new Date().toLocaleDateString('en-CA');
 
+type Goal = {
+  id: string;
+  title: string;
+  category: string;
+  target: number;
+  current: number;
+  unit: string;
+  deadline: string;
+  status: 'active' | 'completed';
+  createdAt: number;
+};
+
 const defaultSettings = {
   wakeTime: DEFAULT_WAKE_TIME,
   sleepTime: DEFAULT_SLEEP_TIME,
@@ -101,6 +113,22 @@ function App() {
       return [];
     }
   });
+  const [goals, setGoals] = useState<Goal[]>(() => {
+    try {
+      const saved = localStorage.getItem('lifeos-goals');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [goalFormOpen, setGoalFormOpen] = useState(false);
+  const [goalTitle, setGoalTitle] = useState('');
+  const [goalCategory, setGoalCategory] = useState('Personal');
+  const [goalTarget, setGoalTarget] = useState(30);
+  const [goalCurrent, setGoalCurrent] = useState(0);
+  const [goalUnit, setGoalUnit] = useState('days');
+  const [goalDeadline, setGoalDeadline] = useState('');
+
   const [projectFormOpen, setProjectFormOpen] = useState(false);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [projectName, setProjectName] = useState('');
@@ -194,6 +222,52 @@ function App() {
   const deleteTask = (id: string) => {
     setTasks(prev => prev.filter(task => task.id !== id));
   };
+
+  const saveGoal = () => {
+    const clean = goalTitle.trim();
+    if (!clean || goalTarget <= 0) return;
+    setGoals(items => [...items, {
+      id: crypto.randomUUID(),
+      title: clean,
+      category: goalCategory,
+      target: goalTarget,
+      current: Math.min(goalTarget, Math.max(0, goalCurrent)),
+      unit: goalUnit.trim() || 'units',
+      deadline: goalDeadline,
+      status: goalCurrent >= goalTarget ? 'completed' : 'active',
+      createdAt: Date.now()
+    }]);
+    setGoalTitle('');
+    setGoalTarget(30);
+    setGoalCurrent(0);
+    setGoalDeadline('');
+    setGoalFormOpen(false);
+  };
+
+  const updateGoalProgress = (id: string, value: number) => {
+    setGoals(items => items.map(goal => goal.id === id
+      ? { ...goal, current: Math.min(goal.target, Math.max(0, value)), status: value >= goal.target ? 'completed' : 'active' }
+      : goal
+    ));
+  };
+
+  const deleteGoal = (id: string) => {
+    if (window.confirm('Delete this goal?')) setGoals(items => items.filter(goal => goal.id !== id));
+  };
+
+  const weekStart = (() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return d;
+  })();
+  const weeklyTasks = tasks.filter(task => {
+    const d = new Date(task.date + 'T00:00:00');
+    return d >= weekStart && d <= new Date();
+  });
+  const weeklyCompleted = weeklyTasks.filter(task => task.status === 'done').length;
+  const weeklyMinutes = weeklyTasks.filter(task => task.status === 'done').reduce((sum, task) => sum + task.duration, 0);
+  const completionRate = weeklyTasks.length ? Math.round(weeklyCompleted / weeklyTasks.length * 100) : 0;
 
   const openProjectForm = (item?: Project) => {
     setEditingProjectId(item?.id ?? null);
@@ -319,7 +393,106 @@ function App() {
           )}
         </header>
 
-        {active === 'Projects' ? (
+        {active === 'Goals' ? (
+          <section className="goals-page">
+            <div className="projects-toolbar">
+              <div>
+                <span className="eyebrow">SET DIRECTION · TRACK PROGRESS</span>
+                <h2>Your goals</h2>
+                <p>Turn bigger outcomes into measurable progress.</p>
+              </div>
+              <button className="primary-button" onClick={() => setGoalFormOpen(true)}><Plus size={17} /> Add goal</button>
+            </div>
+
+            <div className="project-summary-grid">
+              <div className="stat-card"><Target /><small>TOTAL GOALS</small><strong>{goals.length}</strong></div>
+              <div className="stat-card"><Activity /><small>IN PROGRESS</small><strong>{goals.filter(g => g.status === 'active').length}</strong></div>
+              <div className="stat-card"><CheckCircle2 /><small>COMPLETED</small><strong>{goals.filter(g => g.status === 'completed').length}</strong></div>
+            </div>
+
+            {goals.length === 0 ? (
+              <div className="task-section empty-state">No goals yet. Add a measurable goal to get started.</div>
+            ) : (
+              <div className="goals-grid">
+                {goals.map(goal => {
+                  const pct = Math.round(goal.current / goal.target * 100);
+                  return (
+                    <article className="project-card" key={goal.id}>
+                      <div className="project-card-top">
+                        <span className={`project-status ${goal.status}`}>{goal.status}</span>
+                        <button className="delete-button" onClick={() => deleteGoal(goal.id)} aria-label="Delete goal"><Trash2 size={16} /></button>
+                      </div>
+                      <h3>{goal.title}</h3>
+                      <p className="project-description">{goal.category}{goal.deadline ? ` · Due ${goal.deadline}` : ''}</p>
+                      <div className="project-progress-label"><span>Progress</span><strong>{pct}%</strong></div>
+                      <div className="project-progress-track"><span style={{ width: `${pct}%` }} /></div>
+                      <div className="goal-progress-controls">
+                        <span>{goal.current} / {goal.target} {goal.unit}</span>
+                        <div>
+                          <button className="secondary-button" onClick={() => updateGoalProgress(goal.id, goal.current - 1)} disabled={goal.current <= 0}>−</button>
+                          <button className="secondary-button" onClick={() => updateGoalProgress(goal.id, goal.current + 1)} disabled={goal.current >= goal.target}>+</button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {goalFormOpen && (
+              <div className="modal-backdrop">
+                <div className="task-modal">
+                  <div className="section-header"><h2>Create a goal</h2><button className="delete-button" onClick={() => setGoalFormOpen(false)}><X size={18} /></button></div>
+                  <label className="project-form-label">Goal title</label>
+                  <input value={goalTitle} onChange={e => setGoalTitle(e.target.value)} placeholder="e.g. Publish 30 videos" autoFocus />
+                  <label className="project-form-label">Category</label>
+                  <select value={goalCategory} onChange={e => setGoalCategory(e.target.value)}><option>Personal</option><option>Business</option><option>Health</option><option>Learning</option><option>Finance</option></select>
+                  <div className="goal-form-row">
+                    <label className="project-form-label">Target<input type="number" min="1" value={goalTarget} onChange={e => setGoalTarget(Number(e.target.value))} /></label>
+                    <label className="project-form-label">Current<input type="number" min="0" value={goalCurrent} onChange={e => setGoalCurrent(Number(e.target.value))} /></label>
+                  </div>
+                  <label className="project-form-label">Unit</label>
+                  <input value={goalUnit} onChange={e => setGoalUnit(e.target.value)} placeholder="days, videos, clients..." />
+                  <label className="project-form-label">Deadline</label>
+                  <input type="date" value={goalDeadline} onChange={e => setGoalDeadline(e.target.value)} />
+                  <div className="modal-actions"><button onClick={() => setGoalFormOpen(false)}>Cancel</button><button className="primary-button" onClick={saveGoal} disabled={!goalTitle.trim() || goalTarget <= 0}>Save goal</button></div>
+                </div>
+              </div>
+            )}
+          </section>
+        ) : active === 'Insights' ? (
+          <section className="insights-page">
+            <div className="projects-toolbar">
+              <div><span className="eyebrow">MEASURE WHAT MOVES YOU</span><h2>Productivity insights</h2><p>Based on tasks currently saved on this device.</p></div>
+            </div>
+            <div className="project-summary-grid">
+              <div className="stat-card"><CalendarDays /><small>TASKS THIS WEEK</small><strong>{weeklyTasks.length}</strong></div>
+              <div className="stat-card"><CheckCircle2 /><small>COMPLETED</small><strong>{weeklyCompleted}</strong></div>
+              <div className="stat-card"><Target /><small>COMPLETION RATE</small><strong>{completionRate}%</strong></div>
+            </div>
+            <div className="insights-grid">
+              <section className="task-section">
+                <span className="eyebrow">EXECUTION</span><h2>This week's progress</h2>
+                <div className="insight-big-number">{completionRate}%</div>
+                <div className="project-progress-track insight-track"><span style={{ width: `${completionRate}%` }} /></div>
+                <p className="schedule-note">{weeklyCompleted} completed out of {weeklyTasks.length} tasks dated this week.</p>
+              </section>
+              <section className="task-section">
+                <span className="eyebrow">FOCUS TIME</span><h2>Completed work</h2>
+                <div className="insight-big-number">{(weeklyMinutes / 60).toFixed(1)}h</div>
+                <p className="schedule-note">Estimated time from completed tasks only. This is planned duration, not a measured timer.</p>
+              </section>
+            </div>
+            <section className="task-section insights-breakdown">
+              <div className="section-header"><div><span className="eyebrow">TASK STATUS</span><h2>Workload breakdown</h2></div></div>
+              {(['todo', 'doing', 'done'] as const).map(status => {
+                const count = tasks.filter(task => task.status === status).length;
+                const pct = tasks.length ? Math.round(count / tasks.length * 100) : 0;
+                return <div className="breakdown-row" key={status}><div><span>{status === 'todo' ? 'To do' : status === 'doing' ? 'In progress' : 'Completed'}</span><strong>{count}</strong></div><div className="project-progress-track"><span style={{ width: `${pct}%` }} /></div></div>;
+              })}
+            </section>
+          </section>
+        ) : active === 'Projects' ? (
           <section className="projects-page">
             <div className="projects-toolbar">
               <div>

@@ -168,33 +168,38 @@ function App() {
     localStorage.setItem('lifeos-projects', JSON.stringify(projects));
   }, [projects]);
 
-  // Move unfinished overdue tasks to today once per local day.
-  // Completed tasks and recurring series are left untouched.
+  // Carry overdue one-off tasks forward once per local calendar day.
+  // Use a per-task date check so rerenders and StrictMode cannot duplicate work.
   useEffect(() => {
     const runDate = today();
     const markerKey = 'lifeos-last-overdue-carry-forward';
-    if (localStorage.getItem(markerKey) === runDate) return;
 
-    setTasks(current => {
-      const overdue = current.filter(task =>
-        task.date < runDate && task.status !== 'done' && (!task.recurrence || task.recurrence === 'none')
-      );
-      if (overdue.length === 0) return current;
+    try {
+      if (localStorage.getItem(markerKey) === runDate) return;
 
-      const overdueIds = new Set(overdue.map(task => task.id));
-      return current.map(task => overdueIds.has(task.id)
-        ? {
-            ...task,
-            date: runDate,
-            notes: task.notes?.includes('[Carried forward from ')
-              ? task.notes
-              : [task.notes, `[Carried forward from ${task.date}]`].filter(Boolean).join('\\n')
-          }
-        : task
-      );
-    });
+      setTasks(current => {
+        let changed = false;
+        const next = current.map(task => {
+          const recurring = task.recurrence && task.recurrence !== 'none';
+          if (task.date >= runDate || task.status === 'done' || recurring) return task;
 
-    localStorage.setItem(markerKey, runDate);
+          changed = true;
+          const carryNote = `[Carried forward from ${task.date}]`;
+          const notes = (task.notes || '').includes(carryNote)
+            ? (task.notes || '')
+            : [task.notes, carryNote].filter(Boolean).join('\n');
+
+          return { ...task, date: runDate, notes };
+        });
+
+        // Persist marker only after the state updater has computed its result.
+        // Task date itself is the idempotency guard if the effect runs again.
+        localStorage.setItem(markerKey, runDate);
+        return changed ? next : current;
+      });
+    } catch (error) {
+      console.error('Overdue carry-forward could not be completed:', error);
+    }
   }, []);
 
 

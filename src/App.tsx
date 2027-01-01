@@ -7,7 +7,9 @@ import {
 } from 'lucide-react';
 
 import type { Task, Priority, Project } from './types';
-import { toggleTaskWithRecurrence } from './taskLifecycle';
+import { carryForwardOverdueTasks, toggleTaskWithRecurrence } from './taskLifecycle';
+import { getReminderDecision } from './reminders';
+import { parseLifeOSBackup } from './backup';
 import {
   buildDailySchedule,
   DEFAULT_WAKE_TIME,
@@ -183,25 +185,18 @@ function App() {
       const currentDate = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
       const currentMinutes = now.getHours() * 60 + now.getMinutes();
       tasks.forEach(task => {
-        if (!task.dueTime || task.date !== currentDate || task.status === 'done') return;
-        const [hours, minutes] = task.dueTime.split(':').map(Number);
-        if (!Number.isFinite(hours) || !Number.isFinite(minutes) || hours > 23 || minutes > 59) return;
-        const dueMinutes = hours * 60 + minutes;
-        const lead = Math.max(0, Math.min(1440, task.reminderMinutesBefore ?? 10));
-        if (currentMinutes < dueMinutes - lead) return;
-        const key = `lifeos-reminder-${task.id}-${task.date}-${task.dueTime}-${lead}`;
-        if (localStorage.getItem(key)) return;
-        const overdue = currentMinutes >= dueMinutes;
+        const decision = getReminderDecision(task, currentDate, currentMinutes);
+        if (!decision || localStorage.getItem(decision.key)) return;
         try {
-          new Notification(overdue ? 'LifeOS · Task overdue' : 'LifeOS · Upcoming task', {
-            body: overdue ? `${task.title} was due at ${task.dueTime}.` : `${task.title} is due at ${task.dueTime}.`,
-            tag: key
+          new Notification(decision.overdue ? 'LifeOS · Task overdue' : 'LifeOS · Upcoming task', {
+            body: decision.body,
+            tag: decision.key
           });
-          localStorage.setItem(key, 'sent');
+          localStorage.setItem(decision.key, 'sent');
         } catch (error) {
           console.error('Reminder notification failed:', error);
         }
-      });
+      });;
     };
     checkReminders();
     const timer = window.setInterval(checkReminders, 15000);
@@ -382,10 +377,7 @@ function App() {
   const importBackup = async (file?: File) => {
     if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text());
-      if (!parsed || parsed.app !== 'LifeOS' || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.projects)) {
-        throw new Error('This is not a valid LifeOS backup.');
-      }
+      const parsed = parseLifeOSBackup(await file.text());
       if (!window.confirm('Import this backup and replace the current data on this device?')) return;
       setTasks(parsed.tasks);
       setProjects(parsed.projects);

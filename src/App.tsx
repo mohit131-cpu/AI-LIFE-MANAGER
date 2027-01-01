@@ -12,6 +12,7 @@ import { getReminderDecision } from './reminders';
 import { parseLifeOSBackup } from './backup';
 import { loadOrMigrateLifeOSData, writeLifeOSData } from './storage';
 import { startVoiceCapture } from './voice';
+import { buildDailyPlan } from './planning';
 import {
   buildDailySchedule,
   DEFAULT_WAKE_TIME,
@@ -285,6 +286,11 @@ function App() {
 
   const dailySchedule = useMemo(
     () => buildDailySchedule(tasks, today(), settings),
+    [tasks, settings]
+  );
+
+  const dailyPlan = useMemo(
+    () => buildDailyPlan(tasks, today(), settings),
     [tasks, settings]
   );
 
@@ -1053,6 +1059,30 @@ function App() {
                 <span className="schedule-capacity">
                   {Math.round(dailySchedule.availableMinutes / 60)}h available
                 </span>
+              </div>
+
+              <div className="planning-assistant">
+                <div className="planning-assistant-heading">
+                  <div>
+                    <span className="eyebrow">INTELLIGENT PLANNING</span>
+                    <h3>{dailyPlan.focusTask ? `Start here: ${dailyPlan.focusTask.title}` : 'Your day is clear'}</h3>
+                    <p>{dailyPlan.estimatedMinutes} min planned · {dailyPlan.utilization}% of available time</p>
+                  </div>
+                  <span className="planning-score">{dailyPlan.utilization}% load</span>
+                </div>
+                <div className="project-progress-track"><span style={{ width: `${dailyPlan.utilization}%` }} /></div>
+                <ul className="planning-suggestions">
+                  {dailyPlan.suggestions.map((suggestion, index) => <li key={index}>{suggestion}</li>)}
+                </ul>
+                {dailyPlan.overflow.length > 0 && (
+                  <button className="secondary-button" onClick={() => {
+                    const next = new Date();
+                    next.setDate(next.getDate() + 1);
+                    const nextDate = [next.getFullYear(), String(next.getMonth()+1).padStart(2,'0'), String(next.getDate()).padStart(2,'0')].join('-');
+                    const ids = new Set(dailyPlan.overflow.map(task => task.id));
+                    setTasks(items => items.map(task => ids.has(task.id) ? { ...task, date: nextDate } : task));
+                  }}>Reschedule overflow to tomorrow</button>
+                )}
               </div>
 
               {dailySchedule.scheduled.length === 0 ? (

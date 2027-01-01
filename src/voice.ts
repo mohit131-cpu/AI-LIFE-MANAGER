@@ -16,7 +16,7 @@ type SpeechWindow = Window & {
 };
 
 export function cleanVoiceTranscript(value: string): string {
-  return value.replace(/\\s+/g, ' ').trim();
+  return value.replace(/\s+/g, ' ').trim();
 }
 
 /** Uses the browser's native speech service; no audio is stored by LifeOS. */

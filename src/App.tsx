@@ -1,153 +1,153 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Clock3, Play, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, Check, Clock3, FolderKanban, PauseCircle, Play, Plus, Trash2 } from 'lucide-react';
 import type { Task } from './types';
-import { loadOrMigrateLifeOSData, writeLifeOSData } from './storage';
+import { loadOrMigrateLifeOSData, writeLifeOSData, type LifeOSData } from './storage';
 
-const localDate = (date = new Date()) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
-const formatMinutes = (minutes: number) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-const emptySettings = { wakeTime: '10:00', sleepTime: '03:00', breakMinutes: 0 };
-const emptyData = { tasks: [] as Task[], projects: [], goals: [], settings: emptySettings };
+const todayKey = (date = new Date()) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+const monthKey = (date = new Date()) => todayKey(date).slice(0, 7);
+const durationLabel = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+const timeLabel = (stamp?: number) => stamp ? new Date(stamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '';
+const dateLabel = (date: string) => new Date(date + 'T12:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+const emptyData: LifeOSData = { tasks: [], projects: [], goals: [], settings: { wakeTime: '10:00', sleepTime: '03:00', breakMinutes: 0 } };
 
 function App() {
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [data, setData] = useState<LifeOSData>(emptyData);
   const [ready, setReady] = useState(false);
+  const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState('');
-  const [taskDate, setTaskDate] = useState(localDate());
-  const [reminderTime, setReminderTime] = useState('09:00');
-  const [showAdd, setShowAdd] = useState(false);
-  const [storageMessage, setStorageMessage] = useState('');
+  const [project, setProject] = useState('');
+  const [date, setDate] = useState(todayKey());
+  const [plannedTime, setPlannedTime] = useState('');
+  const [kind, setKind] = useState<'work' | 'unplanned'>('work');
+  const [notes, setNotes] = useState('');
+  const [month, setMonth] = useState(monthKey());
+  const [now, setNow] = useState(Date.now());
+  const tasks = data.tasks;
 
   useEffect(() => {
-    let mounted = true;
-    loadOrMigrateLifeOSData(localStorage, emptyData).then(({ data }) => {
-      if (!mounted) return;
-      setTasks(data.tasks);
-      setReady(true);
-    }).catch(() => {
-      if (!mounted) return;
-      setStorageMessage('Could not open local storage. Please refresh and try again.');
-      setReady(true);
-    });
-    return () => { mounted = false; };
+    let active = true;
+    loadOrMigrateLifeOSData(localStorage, emptyData).then(({ data: loaded }) => {
+      if (active) { setData({ ...emptyData, ...loaded }); setReady(true); }
+    }).catch(() => setReady(true));
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
-    writeLifeOSData({ tasks, projects: [], goals: [], settings: emptySettings }).catch(() => {
-      setStorageMessage('Could not save the latest changes on this device.');
-    });
-    try { localStorage.setItem('lifeos-tasks', JSON.stringify(tasks)); } catch { /* IndexedDB remains primary. */ }
-  }, [tasks, ready]);
+    if (ready) writeLifeOSData(data).catch(() => {});
+  }, [data, ready]);
 
   useEffect(() => {
-    if (!ready) return;
-    const check = () => {
-      if (!('Notification' in window) || Notification.permission !== 'granted') return;
-      const now = new Date();
-      const date = localDate(now);
-      const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      tasks.forEach(task => {
-        if (task.status === 'done' || task.date !== date || !task.dueTime || task.dueTime !== time) return;
-        const key = `lifeos-simple-reminder-${task.id}-${task.date}-${task.dueTime}`;
-        if (localStorage.getItem(key)) return;
-        new Notification('Task reminder', { body: task.title, tag: key });
-        localStorage.setItem(key, 'sent');
-      });
-    };
-    check();
-    const timer = window.setInterval(check, 15000);
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [tasks, ready]);
+  }, []);
 
+  const updateTasks = (updater: (current: Task[]) => Task[]) => setData(current => ({ ...current, tasks: updater(current.tasks) }));
   const addTask = () => {
     if (!title.trim()) return;
     const task: Task = {
-      id: crypto.randomUUID(), title: title.trim(), notes: '', date: taskDate,
-      startTime: reminderTime, dueTime: reminderTime, reminderMinutesBefore: 0,
-      duration: 0, priority: 'medium', status: 'todo', project: 'Personal',
-      createdAt: Date.now()
+      id: crypto.randomUUID(), title: title.trim(), notes: notes.trim(), date, startTime: plannedTime || '00:00',
+      dueTime: plannedTime || undefined, duration: 0, priority: 'medium', status: 'todo',
+      project: project.trim() || 'General', createdAt: Date.now(), timeType: kind
     };
-    setTasks(current => [task, ...current]);
-    setTitle('');
-    setTaskDate(localDate());
-    setReminderTime('09:00');
-    setShowAdd(false);
+    updateTasks(current => [task, ...current]);
+    setTitle(''); setProject(''); setNotes(''); setDate(todayKey()); setPlannedTime(''); setKind('work'); setShowForm(false);
   };
-
-  const startTask = (task: Task) => {
-    setTasks(current => current.map(item => item.id === task.id
-      ? { ...item, status: 'doing', actualStartedAt: Date.now(), actualFinishedAt: undefined, actualDurationMinutes: undefined }
-      : item));
-  };
-
+  const startTask = (task: Task) => updateTasks(current => current.map(item => item.id === task.id
+    ? { ...item, status: 'doing', actualStartedAt: Date.now(), actualFinishedAt: undefined, actualDurationMinutes: undefined }
+    : item));
   const finishTask = (task: Task) => {
     const finishedAt = Date.now();
-    setTasks(current => current.map(item => {
+    updateTasks(current => current.map(item => {
       if (item.id !== task.id) return item;
       const startedAt = item.actualStartedAt ?? finishedAt;
-      return { ...item, status: 'done', actualFinishedAt: finishedAt,
-        actualDurationMinutes: Math.max(0, Math.round((finishedAt - startedAt) / 60000)) };
+      return { ...item, status: 'done', actualFinishedAt: finishedAt, actualDurationMinutes: Math.max(0, Math.round((finishedAt - startedAt) / 60000)) };
     }));
   };
-
-  const deleteTask = (id: string) => {
-    if (window.confirm('Delete this task?')) setTasks(current => current.filter(task => task.id !== id));
+  const removeTask = (id: string) => {
+    if (window.confirm('Delete this task and its time record?')) updateTasks(current => current.filter(task => task.id !== id));
   };
 
-  const orderedTasks = useMemo(() => [...tasks].sort((a, b) =>
-    a.date.localeCompare(b.date) || (a.dueTime || '').localeCompare(b.dueTime || '') || b.createdAt - a.createdAt
-  ), [tasks]);
-  const todayTasks = orderedTasks.filter(task => task.date === localDate());
-  const upcomingTasks = orderedTasks.filter(task => task.date > localDate());
-  const completedToday = todayTasks.filter(task => task.status === 'done').length;
+  const sorted = useMemo(() => [...tasks].sort((a, b) => a.date.localeCompare(b.date) || (a.dueTime || '').localeCompare(b.dueTime || '') || a.createdAt - b.createdAt), [tasks]);
+  const today = todayKey();
+  const todaysTasks = sorted.filter(task => task.date === today);
+  const upcoming = sorted.filter(task => task.date > today);
+  const active = sorted.filter(task => task.status === 'doing');
+  const monthly = tasks.filter(task => task.date.startsWith(month));
+  const completed = monthly.filter(task => task.status === 'done');
+  const workMinutes = completed.filter(task => task.timeType !== 'unplanned').reduce((sum, task) => sum + (task.actualDurationMinutes || 0), 0);
+  const unplannedMinutes = completed.filter(task => task.timeType === 'unplanned').reduce((sum, task) => sum + (task.actualDurationMinutes || 0), 0);
+  const monthName = new Date(month + '-01T12:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
-  const renderTask = (task: Task) => (
-    <article className="simple-task" key={task.id}>
-      <div className="simple-task-main">
-        <div className={task.status === 'done' ? 'simple-task-title is-done' : 'simple-task-title'}>{task.title}</div>
-        <div className="simple-task-meta">
-          {new Date(task.date + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-          {task.dueTime ? ` · Reminder ${task.dueTime}` : ''}
-          {task.actualStartedAt ? ` · Started ${new Date(task.actualStartedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : ''}
-          {task.actualFinishedAt ? ` · Finished ${new Date(task.actualFinishedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : ''}
-          {typeof task.actualDurationMinutes === 'number' ? ` · Took ${formatMinutes(task.actualDurationMinutes)}` : ''}
-        </div>
+  const renderTask = (task: Task) => {
+    const liveMinutes = task.status === 'doing' && task.actualStartedAt ? Math.max(0, Math.floor((now - task.actualStartedAt) / 60000)) : 0;
+    return <article className={`task-card ${task.status === 'done' ? 'task-done' : ''}`} key={task.id}>
+      <div className="task-copy">
+        <div className="task-name">{task.title}</div>
+        <div className="task-meta"><span><FolderKanban size={13}/>{task.project || 'General'}</span>{task.dueTime && <span><Clock3 size={13}/>{task.dueTime} planned</span>}{task.timeType === 'unplanned' && <span className="unplanned-tag">Unplanned time</span>}</div>
+        {task.notes && <p className="task-notes">{task.notes}</p>}
+        {task.actualStartedAt && <div className="time-record">
+          <span>Started {timeLabel(task.actualStartedAt)}</span>
+          {task.actualFinishedAt && <span>Finished {timeLabel(task.actualFinishedAt)}</span>}
+          <strong>{task.status === 'doing' ? `Running · ${durationLabel(liveMinutes)}` : `Took ${durationLabel(task.actualDurationMinutes || 0)}`}</strong>
+        </div>}
       </div>
-      <div className="simple-task-actions">
-        {task.status === 'todo' && <button className="simple-action" onClick={() => startTask(task)}><Play size={15}/> Start</button>}
-        {task.status === 'doing' && <button className="simple-action finish" onClick={() => finishTask(task)}><Check size={15}/> Finish</button>}
-        {task.status === 'done' && <span className="simple-done"><Check size={15}/> Done</span>}
-        <button className="simple-delete" aria-label="Delete task" onClick={() => deleteTask(task.id)}><Trash2 size={15}/></button>
+      <div className="task-controls">
+        {task.status === 'todo' && <button className="btn-start" onClick={() => startTask(task)}><Play size={15}/> Start</button>}
+        {task.status === 'doing' && <button className="btn-finish" onClick={() => finishTask(task)}><Check size={15}/> Finish</button>}
+        {task.status === 'done' && <span className="done-label"><Check size={15}/> Done</span>}
+        <button className="btn-icon" aria-label="Delete task" onClick={() => removeTask(task.id)}><Trash2 size={15}/></button>
       </div>
-    </article>
-  );
+    </article>;
+  };
 
-  return <main className="simple-app">
-    <header className="simple-header">
-      <div><span className="simple-kicker">LIFEOS</span><h1>My tasks</h1><p>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
-      <button className="simple-add" onClick={() => setShowAdd(value => !value)}><Plus size={18}/> Add task</button>
+  return <main className="app">
+    <header className="topbar">
+      <div className="brand"><div className="brand-mark">MK</div><div><div className="brand-name">MOTION CLICKS</div><div className="brand-sub">PROJECT MANAGER</div></div></div>
+      <div className="today-date">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
     </header>
 
-    {showAdd && <section className="simple-add-panel">
-      <input autoFocus value={title} onChange={event => setTitle(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') addTask(); }} placeholder="What do you need to do?" aria-label="Task name"/>
-      <label>Day<input type="date" value={taskDate} onChange={event => setTaskDate(event.target.value)}/></label>
-      <label>Reminder time<input type="time" value={reminderTime} onChange={event => setReminderTime(event.target.value)}/></label>
-      <div className="simple-add-actions"><button onClick={() => setShowAdd(false)} className="simple-cancel">Cancel</button><button onClick={addTask} className="simple-add" disabled={!title.trim()}>Save task</button></div>
+    <section className="intro"><div><div className="eyebrow">YOUR WORKDAY, CLEARLY TRACKED</div><h1>Plan it. Do it. Track it.</h1><p>Schedule your edits and shoots. Start and finish each task to keep a real record of your time.</p></div><button className="primary" onClick={() => setShowForm(v => !v)}><Plus size={18}/> Add task</button></section>
+
+    {showForm && <section className="form-panel">
+      <div className="form-heading"><h2>Plan a task</h2><button className="btn-icon" onClick={() => setShowForm(false)} aria-label="Close">×</button></div>
+      <label>Task name<input autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Edit client vlog"/></label>
+      <div className="form-grid">
+        <label>Project / Client<input value={project} onChange={e => setProject(e.target.value)} placeholder="e.g. Motion Klicks / Client name"/></label>
+        <label>Work type<select value={kind} onChange={e => setKind(e.target.value as 'work' | 'unplanned')}><option value="work">Planned work</option><option value="unplanned">Break / unplanned time</option></select></label>
+        <label>Day<input type="date" value={date} onChange={e => setDate(e.target.value)}/></label>
+        <label>Planned time (optional)<input type="time" value={plannedTime} onChange={e => setPlannedTime(e.target.value)}/></label>
+      </div>
+      <label>Notes (optional)<textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="What needs to be done?"/></label>
+      <div className="form-actions"><button className="secondary" onClick={() => setShowForm(false)}>Cancel</button><button className="primary" disabled={!title.trim()} onClick={addTask}>Save task</button></div>
     </section>}
 
-    {storageMessage && <p className="simple-message">{storageMessage}</p>}
-    {!ready ? <p className="simple-empty">Loading your tasks…</p> : <>
-      <section className="simple-section"><div className="simple-section-heading"><h2>Today</h2><span>{completedToday}/{todayTasks.length} done</span></div>
-        {todayTasks.length ? todayTasks.map(renderTask) : <p className="simple-empty">Nothing planned for today. Add a task when you're ready.</p>}
+    {!ready ? <div className="empty">Loading your saved work…</div> : <>
+      <section className="section">
+        <div className="section-title"><div><div className="eyebrow">LIVE TRACKING</div><h2>In progress</h2></div><span className="count">{active.length} active</span></div>
+        {active.length ? active.map(renderTask) : <div className="empty compact">Nothing running right now. Press Start when you begin a task.</div>}
       </section>
-      {orderedTasks.some(task => task.status === 'doing') && <section className="simple-section"><div className="simple-section-heading"><h2>In progress</h2></div>{orderedTasks.filter(task => task.status === 'doing').map(renderTask)}</section>}
-      <section className="simple-section"><div className="simple-section-heading"><h2>Next days</h2></div>
-        {upcomingTasks.length ? upcomingTasks.map(renderTask) : <p className="simple-empty">No upcoming tasks.</p>}
+      <section className="section">
+        <div className="section-title"><div><div className="eyebrow">YOUR PLAN</div><h2>Today · {dateLabel(today)}</h2></div><span className="count">{todaysTasks.filter(t => t.status === 'done').length}/{todaysTasks.length} completed</span></div>
+        {todaysTasks.length ? todaysTasks.filter(t => t.status !== 'doing').map(renderTask) : <div className="empty compact">No tasks planned for today.</div>}
       </section>
-      {orderedTasks.some(task => task.date < localDate() && task.status !== 'done') && <section className="simple-section"><div className="simple-section-heading"><h2>Earlier tasks</h2></div>{orderedTasks.filter(task => task.date < localDate() && task.status !== 'done').map(renderTask)}</section>}
+      <section className="section">
+        <div className="section-title"><div><div className="eyebrow">COMING UP</div><h2>Next days</h2></div><span className="count">{upcoming.length} planned</span></div>
+        {upcoming.length ? upcoming.map(renderTask) : <div className="empty compact">Add tomorrow’s edits, shoots or other work whenever you plan them.</div>}
+      </section>
+
+      <section className="section monthly-section">
+        <div className="section-title"><div><div className="eyebrow">YOUR WORK RECORD</div><h2>Monthly summary</h2></div><div className="month-switch"><button onClick={() => setMonth(current => { const d = new Date(current + '-01T12:00:00'); d.setMonth(d.getMonth() - 1); return monthKey(d); })}>‹</button><strong>{monthName}</strong><button onClick={() => setMonth(current => { const d = new Date(current + '-01T12:00:00'); d.setMonth(d.getMonth() + 1); return monthKey(d); })}>›</button></div></div>
+        <div className="stats">
+          <div className="stat"><span>Tasks completed</span><strong>{completed.length}</strong><small>of {monthly.length} planned</small></div>
+          <div className="stat"><span>Focused work time</span><strong>{durationLabel(workMinutes)}</strong><small>Recorded from Start → Finish</small></div>
+          <div className="stat"><span>Break / unplanned</span><strong>{durationLabel(unplannedMinutes)}</strong><small>Only time you log as unplanned</small></div>
+        </div>
+        <p className="summary-note">Every task keeps its planned date, project, start time, finish time and actual duration. Past months stay in your saved history.</p>
+        <div className="history-list">{monthly.filter(t => t.status === 'done').sort((a,b) => (b.actualFinishedAt || 0) - (a.actualFinishedAt || 0)).map(task => <div className="history-row" key={task.id}><div><strong>{task.title}</strong><small>{task.project} · {dateLabel(task.date)}</small></div><span>{timeLabel(task.actualStartedAt)}–{timeLabel(task.actualFinishedAt)}</span><b>{durationLabel(task.actualDurationMinutes || 0)}</b></div>)}
+          {!completed.length && <div className="empty compact">Completed work records will appear here.</div>}</div>
+      </section>
     </>}
-    <footer className="simple-footer"><Clock3 size={14}/> Start a task when you begin, then finish it to record the time taken.</footer>
+    <footer className="footer"><Clock3 size={15}/> Your task records save automatically on this device. No reminder alerts or notifications.</footer>
   </main>;
 }
-
 export default App;

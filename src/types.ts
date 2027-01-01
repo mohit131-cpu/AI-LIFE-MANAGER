@@ -14,6 +14,9 @@ export interface Task {
   status: TaskStatus;
   project: string;
   createdAt: number;
+  recurrence?: 'none' | 'daily' | 'weekly' | 'monthly' | 'custom';
+  repeatEvery?: number;
+  nextOccurrenceCreated?: boolean;
 }
 
 export interface Project {

@@ -29,7 +29,9 @@ export function readLegacyLifeOSData(storage: Pick<Storage, 'getItem'>, defaults
   const tasks = readJson<unknown>(storage, 'lifeos-tasks', defaults.tasks);
   const projects = readJson<unknown>(storage, 'lifeos-projects', defaultProjects);
   const goals = readJson<unknown>(storage, 'lifeos-goals', []);
-  const settings = readJson<Record<string, unknown>>(storage, 'lifeos-settings', {});
+  const rawSettings = readJson<unknown>(storage, 'lifeos-settings', {});
+  const settings = rawSettings && typeof rawSettings === 'object' && !Array.isArray(rawSettings)
+    ? rawSettings as Record<string, unknown> : {};
   return {
     tasks: Array.isArray(tasks) ? tasks as Task[] : defaults.tasks,
     projects: Array.isArray(projects) ? projects as Project[] : defaultProjects,

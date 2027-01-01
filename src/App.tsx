@@ -149,6 +149,8 @@ function App() {
   const [project, setProject] = useState('Personal');
   const [priority, setPriority] = useState<Priority>('medium');
   const [duration, setDuration] = useState(30);
+  const [fixedTime, setFixedTime] = useState(false);
+  const [fixedStartTime, setFixedStartTime] = useState('10:00');
   const [showForm, setShowForm] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [taskNotes, setTaskNotes] = useState('');
@@ -242,7 +244,7 @@ function App() {
 
     if (editingTaskId) {
       setTasks(prev => prev.map(task => task.id === editingTaskId
-        ? { ...task, title: title.trim(), notes: taskNotes.trim(), date: taskDate, duration, priority, project, recurrence, repeatEvery, recurrenceDays }
+        ? { ...task, title: title.trim(), notes: taskNotes.trim(), date: taskDate, duration, priority, project, recurrence, repeatEvery, recurrenceDays, fixedTime, startTime: fixedTime ? fixedStartTime : settings.wakeTime }
         : task
       ));
       setEditingTaskId(null);
@@ -263,7 +265,7 @@ function App() {
       title: title.trim(),
       notes: taskNotes.trim(),
       date: taskDate,
-      startTime: settings.wakeTime,
+      startTime: fixedTime ? fixedStartTime : settings.wakeTime,
       duration,
       priority,
       status: 'todo',
@@ -271,7 +273,8 @@ function App() {
       createdAt: Date.now(),
       recurrence,
       repeatEvery,
-      recurrenceDays
+      recurrenceDays,
+      fixedTime
     };
 
     setTasks(prev => [newTask, ...prev]);
@@ -297,6 +300,8 @@ function App() {
     setProject(task.project);
     setPriority(task.priority);
     setDuration(task.duration);
+    setFixedTime(Boolean(task.fixedTime));
+    setFixedStartTime(task.startTime || settings.wakeTime);
     setShowForm(true);
   };
 
@@ -1161,6 +1166,17 @@ function App() {
                   <input type="number" min="1" max="365" value={repeatEvery} onChange={e => setRepeatEvery(Math.max(1, Math.min(365, Number(e.target.value) || 1)))} />
                   {recurrence === 'daily' ? 'day(s)' : recurrence === 'weekly' ? 'week(s)' : 'month(s)'}
                 </label>
+              )}
+
+              <label className="fixed-time-toggle">
+                <input type="checkbox" checked={fixedTime} onChange={e => setFixedTime(e.target.checked)} />
+                Fixed-time task (reserve an exact time)
+              </label>
+              {fixedTime && (
+                <>
+                  <label className="project-form-label">Start time</label>
+                  <input type="time" value={fixedStartTime} onChange={e => setFixedStartTime(e.target.value)} />
+                </>
               )}
 
               <label className="project-form-label">Task date</label>

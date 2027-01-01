@@ -679,7 +679,7 @@ function App() {
 
             <button
               className="secondary-button"
-              onClick={() => setSettings(defaultSettings)
+              onClick={() => setSettings(defaultSettings)}
             >
               Reset to default
             </button>

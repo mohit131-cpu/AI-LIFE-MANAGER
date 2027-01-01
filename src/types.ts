@@ -18,6 +18,7 @@ export interface Task {
   repeatEvery?: number;
   recurrenceDays?: number[];
   nextOccurrenceCreated?: boolean;
+  fixedTime?: boolean;
 }
 
 export interface Project {

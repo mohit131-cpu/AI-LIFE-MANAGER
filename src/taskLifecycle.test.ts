@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getNextOccurrenceDate, toggleTaskWithRecurrence } from './taskLifecycle';
+import { carryForwardOverdueTasks, getNextOccurrenceDate, toggleTaskWithRecurrence } from './taskLifecycle';
 import type { Task } from './types';
 
 const makeTask = (overrides: Partial<Task> = {}): Task => ({
@@ -89,5 +89,27 @@ describe('toggleTaskWithRecurrence', () => {
   it('returns the same task list when the requested id does not exist', () => {
     const existing = [makeTask()];
     expect(toggleTaskWithRecurrence(existing, 'missing', () => 'task-2')).toBe(existing);
+  });
+});
+
+
+describe('carryForwardOverdueTasks', () => {
+  it('moves overdue incomplete one-off tasks and preserves notes', () => {
+    const result = carryForwardOverdueTasks([makeTask({ date: '2026-12-30', notes: 'Client edit' })], '2027-01-01');
+    expect(result[0]).toMatchObject({ date: '2027-01-01', notes: 'Client edit\\n[Carried forward from 2026-12-30]' });
+  });
+  it('does not move completed, recurring, or future tasks', () => {
+    const tasks = [makeTask({ id: 'done', date: '2026-12-30', status: 'done' }), makeTask({ id: 'repeat', date: '2026-12-30', recurrence: 'daily' }), makeTask({ id: 'future', date: '2027-01-02' })];
+    expect(carryForwardOverdueTasks(tasks, '2027-01-01')).toBe(tasks);
+  });
+  it('is idempotent and does not duplicate the carry-forward note', () => {
+    const first = carryForwardOverdueTasks([makeTask({ date: '2026-12-30' })], '2027-01-01');
+    const second = carryForwardOverdueTasks(first, '2027-01-01');
+    expect(second).toBe(first);
+    expect(second[0].notes.match(/Carried forward from/g)).toHaveLength(1);
+  });
+  it('retains an existing matching carry-forward note', () => {
+    const task = makeTask({ date: '2026-12-30', notes: '[Carried forward from 2026-12-30]' });
+    expect(carryForwardOverdueTasks([task], '2027-01-01')[0].notes).toBe(task.notes);
   });
 });

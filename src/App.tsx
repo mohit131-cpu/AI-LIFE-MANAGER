@@ -140,6 +140,10 @@ function App() {
   const [calendarDate, setCalendarDate] = useState(today());
   const [calendarView, setCalendarView] = useState<'month' | 'week'>('month');
   const [search, setSearch] = useState('');
+  const [taskStatusFilter, setTaskStatusFilter] = useState('all');
+  const [taskProjectFilter, setTaskProjectFilter] = useState('all');
+  const [taskPriorityFilter, setTaskPriorityFilter] = useState('all');
+  const [taskSort, setTaskSort] = useState('date');
   const [title, setTitle] = useState('');
   const [taskDate, setTaskDate] = useState(today());
   const [project, setProject] = useState('Personal');
@@ -210,17 +214,23 @@ function App() {
   );
 
   const filteredTasks = useMemo(() => {
+    const priorityRank = { urgent: 0, high: 1, medium: 2, low: 3 };
     return tasks.filter(task => {
-      const matchesSearch = task.title
-        .toLowerCase()
-        .includes(search.toLowerCase());
-
-      const matchesPage =
-        active !== 'Today' || task.date === today();
-
-      return matchesSearch && matchesPage;
+      const query = search.trim().toLowerCase();
+      const matchesSearch = !query || [task.title, task.notes, task.project].some(value => (value || '').toLowerCase().includes(query));
+      const matchesPage = active !== 'Today' || task.date === today();
+      const matchesStatus = taskStatusFilter === 'all' || task.status === taskStatusFilter;
+      const matchesProject = taskProjectFilter === 'all' || task.project === taskProjectFilter;
+      const matchesPriority = taskPriorityFilter === 'all' || task.priority === taskPriorityFilter;
+      return matchesSearch && matchesPage && matchesStatus && matchesProject && matchesPriority;
+    }).slice().sort((a, b) => {
+      if (taskSort === 'priority') return priorityRank[a.priority] - priorityRank[b.priority] || a.date.localeCompare(b.date);
+      if (taskSort === 'duration') return b.duration - a.duration;
+      if (taskSort === 'newest') return b.createdAt - a.createdAt;
+      if (taskSort === 'oldest') return a.createdAt - b.createdAt;
+      return a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime);
     });
-  }, [tasks, search, active]);
+  }, [tasks, search, active, taskStatusFilter, taskProjectFilter, taskPriorityFilter, taskSort]);
 
   const addTask = () => {
     if (!title.trim() || duration < 5 || !taskDate) return;
@@ -1026,13 +1036,24 @@ function App() {
                   </h2>
                 </div>
 
-                <div className="search-box">
-                  <Search size={16} />
-                  <input
-                    placeholder="Search tasks..."
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                  />
+                <div className="task-filter-controls">
+                  <div className="search-box">
+                    <Search size={16} />
+                    <input placeholder="Search title, notes or project..." value={search} onChange={e => setSearch(e.target.value)} />
+                  </div>
+                  <select aria-label="Filter tasks by status" value={taskStatusFilter} onChange={e => setTaskStatusFilter(e.target.value)}>
+                    <option value="all">All statuses</option><option value="todo">To do</option><option value="doing">In progress</option><option value="done">Completed</option>
+                  </select>
+                  <select aria-label="Filter tasks by project" value={taskProjectFilter} onChange={e => setTaskProjectFilter(e.target.value)}>
+                    <option value="all">All projects</option>{projects.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}
+                  </select>
+                  <select aria-label="Filter tasks by priority" value={taskPriorityFilter} onChange={e => setTaskPriorityFilter(e.target.value)}>
+                    <option value="all">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option>
+                  </select>
+                  <select aria-label="Sort tasks" value={taskSort} onChange={e => setTaskSort(e.target.value)}>
+                    <option value="date">Sort: Date</option><option value="priority">Sort: Priority</option><option value="duration">Sort: Duration</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+                  </select>
+                  <button type="button" className="secondary-button" onClick={() => { setSearch(''); setTaskStatusFilter('all'); setTaskProjectFilter('all'); setTaskPriorityFilter('all'); setTaskSort('date'); }}>Reset</button>
                 </div>
               </div>
 

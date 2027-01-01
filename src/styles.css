@@ -904,3 +904,9 @@ select:focus-visible {
   .calendar-day small { display:none; }
   .calendar-navigation strong { min-width:120px; }
 }
+
+
+/* CUSTOM WEEKDAY RECURRENCE */
+.weekday-picker { display:flex; flex-wrap:wrap; gap:7px; margin:10px 0; }
+.weekday-picker button { border:1px solid #28384d; background:#0c131e; color:#9aabc0; border-radius:8px; padding:8px 12px; cursor:pointer; }
+.weekday-picker button.selected { background:#12365b; border-color:#1687ff; color:#fff; }

@@ -1,0 +1,7 @@
+name = "lifeos-gemini-gateway"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://mohit131-cpu.github.io"
+GEMINI_MODEL = "gemini-2.5-flash"

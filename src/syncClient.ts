@@ -20,7 +20,7 @@ export class HttpSyncTransport implements SyncTransport {
     });
     if (response.status === 401 || response.status === 403) throw new Error('Sync access was denied. Check the access token.');
     if (response.status === 404 && path === '/snapshot') return response;
-    if (!response.ok) throw new Error(response.status === 409 ? 'Sync conflict.' : `Sync service error (${response.status}).`);
+    if (!response.ok && response.status !== 409) throw new Error(`Sync service error (${response.status}).`);
     return response;
   }
 

@@ -278,11 +278,11 @@ function App() {
 
   const enableNotifications = async () => {
     if (!('Notification' in window)) {
-      window.alert('This browser does not support notifications.');
+      globalThis.alert('This browser does not support notifications.');
       return;
     }
     const permission = await Notification.requestPermission();
-    if (permission !== 'granted') window.alert('Notifications were not enabled. Allow them in your browser settings.');
+    if (permission !== 'granted') globalThis.alert('Notifications were not enabled. Allow them in your browser settings.');
   };
 
   const addTask = () => {

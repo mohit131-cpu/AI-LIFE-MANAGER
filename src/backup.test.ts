@@ -13,6 +13,11 @@ describe('parseLifeOSBackup', () => {
     expect(() => parseLifeOSBackup('{')).toThrow('not valid JSON');
     expect(() => parseLifeOSBackup(JSON.stringify({ app: 'Other', tasks: [], projects: [] }))).toThrow('valid LifeOS backup');
   });
+  it('rejects incomplete task records before restore', () => {
+    const incomplete = { id: 't2', title: 'Missing notes', date: '2027-01-01', startTime: '10:00', duration: 0, priority: 'low', status: 'todo' };
+    expect(() => parseLifeOSBackup(JSON.stringify({ app: 'LifeOS', tasks: [incomplete], projects: [validProject] })))
+      .toThrow('invalid task or project');
+  });
   it('rejects malformed task and project entries', () => {
     expect(() => parseLifeOSBackup(JSON.stringify({ app: 'LifeOS', tasks: [{}], projects: [validProject] }))).toThrow('invalid task or project');
     expect(() => parseLifeOSBackup(JSON.stringify({ app: 'LifeOS', tasks: [validTask], projects: [{}] }))).toThrow('invalid task or project');

@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "AI Life Manager",
-  "short_name": "LifeOS",
-  "description": "Your private personal life and productivity manager.",
+  "name": "Motion Clicks Project Manager",
+  "short_name": "Motion Clicks",
+  "description": "Plan Motion Clicks work and track actual time spent.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

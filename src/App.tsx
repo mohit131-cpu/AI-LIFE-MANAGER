@@ -164,6 +164,36 @@ function App() {
     localStorage.setItem('lifeos-projects', JSON.stringify(projects));
   }, [projects]);
 
+  // Move unfinished overdue tasks to today once per local day.
+  // Completed tasks and recurring series are left untouched.
+  useEffect(() => {
+    const runDate = today();
+    const markerKey = 'lifeos-last-overdue-carry-forward';
+    if (localStorage.getItem(markerKey) === runDate) return;
+
+    setTasks(current => {
+      const overdue = current.filter(task =>
+        task.date < runDate && task.status !== 'done' && (!task.recurrence || task.recurrence === 'none')
+      );
+      if (overdue.length === 0) return current;
+
+      const overdueIds = new Set(overdue.map(task => task.id));
+      return current.map(task => overdueIds.has(task.id)
+        ? {
+            ...task,
+            date: runDate,
+            notes: task.notes?.includes('[Carried forward from ')
+              ? task.notes
+              : [task.notes, `[Carried forward from ${task.date}]`].filter(Boolean).join('\\n')
+          }
+        : task
+      );
+    });
+
+    localStorage.setItem(markerKey, runDate);
+  }, []);
+
+
   const todayTasks = tasks.filter(task => task.date === today());
 
   const completed = todayTasks.filter(

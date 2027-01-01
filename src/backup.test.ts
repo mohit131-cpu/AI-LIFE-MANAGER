@@ -28,4 +28,11 @@ describe('parseLifeOSBackup', () => {
     expect(() => parseLifeOSBackup(JSON.stringify({ app: 'LifeOS', tasks: [], projects: [], goals: {} }))).toThrow('goals data is invalid');
     expect(() => parseLifeOSBackup(JSON.stringify({ app: 'LifeOS', tasks: [], projects: [], settings: [] }))).toThrow('settings data is invalid');
   });
+  it('accepts valid automation preferences in a backup', () => {
+    const automationPreferences = { morningEnabled: true, morningTime: '10:15', eveningEnabled: false, eveningTime: '02:30' };
+    expect(parseLifeOSBackup(JSON.stringify({ app: 'LifeOS', tasks: [], projects: [], automationPreferences })).automationPreferences).toEqual(automationPreferences);
+  });
+  it('rejects invalid automation preferences', () => {
+    expect(() => parseLifeOSBackup(JSON.stringify({ app: 'LifeOS', tasks: [], projects: [], automationPreferences: { morningEnabled: true, morningTime: '29:99', eveningEnabled: true, eveningTime: '02:30' } }))).toThrow('automation preferences are invalid');
+  });
 });

@@ -120,8 +120,9 @@ async function writeSnapshot(snapshot: RemoteSnapshot, file: DriveFile | null): 
 export async function syncLifeOSData(localData: LifeOSData, localUpdatedAt: number): Promise<{ data: LifeOSData; updatedAt: number; direction: 'uploaded' | 'downloaded' | 'unchanged' }> {
   const remoteFile = await findSnapshot();
   if (!remoteFile) {
-    await writeSnapshot({ app: 'LifeOS', version: 1, updatedAt: localUpdatedAt, data: localData }, null);
-    return { data: localData, updatedAt: localUpdatedAt, direction: 'uploaded' };
+    const initialTimestamp = localUpdatedAt || Date.now();
+    await writeSnapshot({ app: 'LifeOS', version: 1, updatedAt: initialTimestamp, data: localData }, null);
+    return { data: localData, updatedAt: initialTimestamp, direction: 'uploaded' };
   }
   const remote = await readSnapshot(remoteFile.id);
   // A device that has never synced must adopt the existing cloud snapshot first.

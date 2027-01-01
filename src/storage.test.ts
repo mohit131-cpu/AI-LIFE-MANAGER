@@ -44,3 +44,29 @@ describe('readLegacyLifeOSData', () => {
     expect(result.settings.breakMinutes).toBe(120);
   });
 });
+
+describe('createSerialWriteQueue', () => {
+  it('writes snapshots in call order even when a later write is faster', async () => {
+    const { createSerialWriteQueue } = await import('./storage');
+    const enqueue = createSerialWriteQueue<void>();
+    const order: number[] = [];
+    const first = enqueue(async () => {
+      await new Promise(resolve => setTimeout(resolve, 15));
+      order.push(1);
+    });
+    const second = enqueue(async () => { order.push(2); });
+    await Promise.all([first, second]);
+    expect(order).toEqual([1, 2]);
+  });
+
+  it('continues processing after a failed write', async () => {
+    const { createSerialWriteQueue } = await import('./storage');
+    const enqueue = createSerialWriteQueue<void>();
+    const order: number[] = [];
+    const failed = enqueue(async () => { order.push(1); throw new Error('write failed'); });
+    const next = enqueue(async () => { order.push(2); });
+    await expect(failed).rejects.toThrow('write failed');
+    await next;
+    expect(order).toEqual([1, 2]);
+  });
+});

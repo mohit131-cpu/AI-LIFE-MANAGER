@@ -96,7 +96,7 @@ describe('toggleTaskWithRecurrence', () => {
 describe('carryForwardOverdueTasks', () => {
   it('moves overdue incomplete one-off tasks and preserves notes', () => {
     const result = carryForwardOverdueTasks([makeTask({ date: '2026-12-30', notes: 'Client edit' })], '2027-01-01');
-    expect(result[0]).toMatchObject({ date: '2027-01-01', notes: 'Client edit\\n[Carried forward from 2026-12-30]' });
+    expect(result[0]).toMatchObject({ date: '2027-01-01', notes: 'Client edit\n[Carried forward from 2026-12-30]' });
   });
   it('does not move completed, recurring, or future tasks', () => {
     const tasks = [makeTask({ id: 'done', date: '2026-12-30', status: 'done' }), makeTask({ id: 'repeat', date: '2026-12-30', recurrence: 'daily' }), makeTask({ id: 'future', date: '2027-01-02' })];

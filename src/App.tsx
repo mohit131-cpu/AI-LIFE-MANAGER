@@ -97,9 +97,13 @@ function App() {
   const upcoming = sorted.filter(task => task.date > today);
   const active = sorted.filter(task => task.status === 'doing');
   const monthly = tasks.filter(task => task.date.startsWith(month));
-  const completed = monthly.filter(task => task.status === 'done');
+  // Work belongs to the month it was actually finished, not merely the month it was planned.
+  const monthHistory = tasks.filter(task => task.status === 'done' && task.actualFinishedAt && monthKey(new Date(task.actualFinishedAt)) === month);
+  const completed = monthHistory;
   const workMinutes = completed.filter(task => task.timeType !== 'unplanned').reduce((sum, task) => sum + (task.actualDurationMinutes || 0), 0);
   const unplannedMinutes = completed.filter(task => task.timeType === 'unplanned').reduce((sum, task) => sum + (task.actualDurationMinutes || 0), 0);
+  const currentMonth = monthKey();
+  const isCurrentOrFutureMonth = month >= currentMonth;
   const monthName = new Date(month + '-01T12:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
   const renderTask = (task: Task) => {
@@ -161,15 +165,15 @@ function App() {
       </section>
 
       <section className="section monthly-section">
-        <div className="section-title"><div><div className="eyebrow">YOUR WORK RECORD</div><h2>Monthly summary</h2></div><div className="month-switch"><button onClick={() => setMonth(current => { const d = new Date(current + '-01T12:00:00'); d.setMonth(d.getMonth() - 1); return monthKey(d); })}>‹</button><strong>{monthName}</strong><button onClick={() => setMonth(current => { const d = new Date(current + '-01T12:00:00'); d.setMonth(d.getMonth() + 1); return monthKey(d); })}>›</button></div></div>
+        <div className="section-title"><div><div className="eyebrow">YOUR WORK RECORD</div><h2>Monthly summary</h2></div><div className="month-switch"><button aria-label="Previous month" onClick={() => setMonth(current => { const d = new Date(current + '-01T12:00:00'); d.setMonth(d.getMonth() - 1); return monthKey(d); })}>‹</button><strong>{monthName}</strong><button aria-label="Next month" disabled={isCurrentOrFutureMonth} title={isCurrentOrFutureMonth ? 'Future months are not available yet' : 'Next month'} onClick={() => setMonth(current => { const d = new Date(current + '-01T12:00:00'); d.setMonth(d.getMonth() + 1); const next = monthKey(d); return next > currentMonth ? current : next; })}>›</button></div></div>
         <div className="stats">
-          <div className="stat"><span>Tasks completed</span><strong>{completed.length}</strong><small>of {monthly.length} planned</small></div>
+          <div className="stat"><span>Tasks completed</span><strong>{completed.length}</strong><small>Completed during {monthName}</small></div>
           <div className="stat"><span>Focused work time</span><strong>{durationLabel(workMinutes)}</strong><small>Recorded from Start → Finish</small></div>
           <div className="stat"><span>Break / unplanned</span><strong>{durationLabel(unplannedMinutes)}</strong><small>Only time you log as unplanned</small></div>
         </div>
         <p className="summary-note">Every task keeps its planned date, project, start time, finish time and actual duration. Past months stay in your saved history.</p>
-        <div className="history-list">{monthly.filter(t => t.status === 'done').sort((a,b) => (b.actualFinishedAt || 0) - (a.actualFinishedAt || 0)).map(task => <div className="history-row" key={task.id}><div><strong>{task.title}</strong><small>{task.project} · {dateLabel(task.date)}</small></div><span>{timeLabel(task.actualStartedAt)}–{timeLabel(task.actualFinishedAt)}</span><b>{durationLabel(task.actualDurationMinutes || 0)}</b></div>)}
-          {!completed.length && <div className="empty compact">Completed work records will appear here.</div>}</div>
+        <div className="history-list">{monthHistory.sort((a,b) => (b.actualFinishedAt || 0) - (a.actualFinishedAt || 0)).map(task => <div className="history-row" key={task.id}><div><strong>{task.title}</strong><small>{task.project} · {dateLabel(task.date)}</small></div><span>{timeLabel(task.actualStartedAt)}–{timeLabel(task.actualFinishedAt)}</span><b>{durationLabel(task.actualDurationMinutes || 0)}</b></div>)}
+          {!completed.length && <div className="empty compact">No tasks were completed during this month.</div>}</div>
       </section>
     </>}
     <footer className="footer"><Clock3 size={15}/> Your task records save automatically on this device. No reminder alerts or notifications.</footer>

@@ -94,6 +94,7 @@ function App() {
   const [lastSyncedRevision, setLastSyncedRevision] = useState(() => localStorage.getItem('lifeos-sync-revision'));
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState('');
+  const [proactiveEnabled, setProactiveEnabled] = useState(() => localStorage.getItem('lifeos-proactive-automation') !== 'false');
   const [automationPreferences, setAutomationPreferences] = useState<AutomationPreferences>(() => {
     try {
       const saved = localStorage.getItem('lifeos-automation-preferences');
@@ -239,6 +240,11 @@ function App() {
   }, [storageReady, tasks, projects, goals, settings]);
 
   useEffect(() => {
+    try { localStorage.setItem('lifeos-proactive-automation', String(proactiveEnabled)); }
+    catch (error) { console.error('Proactive automation preference could not be saved:', error); }
+  }, [proactiveEnabled]);
+
+  useEffect(() => {
     try { localStorage.setItem('lifeos-automation-preferences', JSON.stringify(automationPreferences)); }
     catch (error) { console.error('Automation preferences could not be saved:', error); }
   }, [automationPreferences]);
@@ -265,6 +271,7 @@ function App() {
   // Proactive nudges are generated locally and deduplicated once per date.
   useEffect(() => {
     const notifySignals = () => {
+      if (!proactiveEnabled) return;
       if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
       const date = today();
       const signals = getProactiveAutomationSignals(tasks, goals, date);
@@ -280,7 +287,7 @@ function App() {
     notifySignals();
     const timer = window.setInterval(notifySignals, 60000);
     return () => window.clearInterval(timer);
-  }, [tasks, goals]);
+  }, [tasks, goals, proactiveEnabled]);
 
   // Browser reminders are delivered while this app is open. Missed deadlines
   // are surfaced as overdue notifications when the app is reopened.
@@ -1139,6 +1146,15 @@ function App() {
               {syncStatus && <p role="status">{syncStatus}</p>}
               {syncConflict && <div className="sync-conflict"><strong>Two different versions found</strong><p>Keep the copy from this device or replace it with the cloud copy. No automatic merge is performed.</p><div className="sync-actions"><button className="secondary-button" disabled={syncBusy} onClick={() => void resolveSyncConflict('local')}>Keep this device</button><button className="secondary-button" disabled={syncBusy} onClick={() => void resolveSyncConflict('remote')}>Use cloud copy</button></div></div>}
               <small>Sync is optional. Your local database remains available. The access token is stored in this browser and grants access to your cloud snapshot; keep it private. Cloud data is not end-to-end encrypted.</small>
+            </div>
+
+            <div className="settings-summary automation-settings">
+              <strong>Proactive task and goal nudges</strong>
+              <p>LifeOS can surface overdue tasks, work-in-progress that has gone quiet, approaching goal deadlines and a Sunday weekly review.</p>
+              <div className="automation-preference-row">
+                <label><input type="checkbox" checked={proactiveEnabled} onChange={e => setProactiveEnabled(e.target.checked)} /> Enable proactive insights and notifications</label>
+              </div>
+              <small>Insights appear on Overview. Notifications require browser permission and LifeOS to be open.</small>
             </div>
 
             <div className="settings-summary automation-settings">

@@ -289,26 +289,8 @@ function App() {
     try {
       if (localStorage.getItem(markerKey) === runDate) return;
 
-      setTasks(current => {
-        let changed = false;
-        const next = current.map(task => {
-          const recurring = task.recurrence && task.recurrence !== 'none';
-          if (task.date >= runDate || task.status === 'done' || recurring) return task;
-
-          changed = true;
-          const carryNote = `[Carried forward from ${task.date}]`;
-          const notes = (task.notes || '').includes(carryNote)
-            ? (task.notes || '')
-            : [task.notes, carryNote].filter(Boolean).join('\n');
-
-          return { ...task, date: runDate, notes };
-        });
-
-        // Persist marker only after the state updater has computed its result.
-        // Task date itself is the idempotency guard if the effect runs again.
-        localStorage.setItem(markerKey, runDate);
-        return changed ? next : current;
-      });
+      setTasks(current => carryForwardOverdueTasks(current, runDate));
+      localStorage.setItem(markerKey, runDate);
     } catch (error) {
       console.error('Overdue carry-forward could not be completed:', error);
     }
@@ -456,7 +438,7 @@ function App() {
   };
 
   const exportBackup = () => {
-    const backup = { app: 'LifeOS', version: 1, exportedAt: new Date().toISOString(), tasks, projects, goals, settings };
+    const backup = { app: 'LifeOS', version: 1, exportedAt: new Date().toISOString(), tasks, projects, goals, settings, automationPreferences };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -474,6 +456,7 @@ function App() {
       setTasks(parsed.tasks);
       setProjects(parsed.projects);
       setGoals(Array.isArray(parsed.goals) ? parsed.goals : []);
+      if (parsed.automationPreferences) setAutomationPreferences(parsed.automationPreferences);
       if (parsed.settings && typeof parsed.settings === 'object') setSettings({
         wakeTime: parsed.settings.wakeTime || defaultSettings.wakeTime,
         sleepTime: parsed.settings.sleepTime || defaultSettings.sleepTime,

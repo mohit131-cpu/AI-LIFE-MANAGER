@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Clock3, Download, FolderKanban, Pencil, Play, Plus, Trash2, Upload } from 'lucide-react';
+import { Check, Clock3, Download, FolderKanban, Pencil, Play, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import type { Task } from './types';
 import { loadOrMigrateLifeOSData, writeLifeOSData, type LifeOSData } from './storage';
 import { carryForwardOverdueTasks } from './taskLifecycle';
@@ -24,6 +24,7 @@ function App() {
   const [backupMessage, setBackupMessage] = useState('');
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveMessage, setDriveMessage] = useState('Drive sync is off');
+  const [refreshingDrive, setRefreshingDrive] = useState(false);
   const latestData = useRef(data);
   const applyingRemote = useRef(false);
   useEffect(() => { latestData.current = data; }, [data]);
@@ -111,6 +112,35 @@ function App() {
       disconnectGoogleDrive();
       setDriveConnected(false);
       setDriveMessage(silent ? 'Drive reconnect needed · tap Connect Drive once' : (error instanceof Error ? error.message : 'Google Drive connection failed'));
+    }
+  };
+
+  const refreshDriveNow = async () => {
+    if (refreshingDrive) return;
+    setRefreshingDrive(true);
+    try {
+      if (!driveConnected) {
+        await connectAndSyncDrive(false);
+        return;
+      }
+      setDriveMessage('Refreshing from Google Drive…');
+      const localAt = Number(localStorage.getItem('lifeos-local-updated-at') || 0);
+      const result = await syncLifeOSData(latestData.current, localAt);
+      if (result.direction === 'downloaded') {
+        applyingRemote.current = true;
+        await writeLifeOSData(result.data);
+        setData(result.data);
+        setDriveMessage('Refresh complete · latest data loaded from Drive');
+      } else if (result.direction === 'uploaded') {
+        setDriveMessage('Refresh complete · this device’s latest changes saved to Drive');
+      } else {
+        setDriveMessage('Refresh complete · already up to date');
+      }
+      localStorage.setItem('lifeos-local-updated-at', String(result.updatedAt || localAt));
+    } catch (error) {
+      setDriveMessage(error instanceof Error ? error.message : 'Refresh failed · local data is safe');
+    } finally {
+      setRefreshingDrive(false);
     }
   };
 
@@ -273,7 +303,7 @@ function App() {
       <div className="today-date">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
     </header>
 
-    <section className="intro"><div><div className="eyebrow">YOUR WORKDAY, CLEARLY TRACKED</div><h1>Plan it. Do it. Track it.</h1><p>Schedule your edits and shoots. Start and finish each task to keep a real record of your time.</p></div><div className="intro-actions"><button className="secondary" onClick={exportBackup}><Download size={16}/> Backup</button><button className="secondary" onClick={() => backupInput.current?.click()}><Upload size={16}/> Restore</button><button className="secondary" onClick={() => void connectAndSyncDrive(false)}>☁ {driveConnected ? 'Drive connected' : 'Connect Drive'}</button><button className="primary" onClick={() => setShowForm(v => !v)}><Plus size={18}/> Add task</button><input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => void importBackup(event.target.files?.[0])}/></div></section>
+    <section className="intro"><div><div className="eyebrow">YOUR WORKDAY, CLEARLY TRACKED</div><h1>Plan it. Do it. Track it.</h1><p>Schedule your edits and shoots. Start and finish each task to keep a real record of your time.</p></div><div className="intro-actions"><button className="secondary" onClick={exportBackup}><Download size={16}/> Backup</button><button className="secondary" onClick={() => backupInput.current?.click()}><Upload size={16}/> Restore</button><button className="secondary" onClick={() => void connectAndSyncDrive(false)}>☁ {driveConnected ? 'Drive connected' : 'Connect Drive'}</button><button className="secondary" onClick={() => void refreshDriveNow()} disabled={refreshingDrive}><RefreshCw size={16} className={refreshingDrive ? 'spin' : undefined}/> {refreshingDrive ? 'Refreshing…' : 'Refresh'}</button><button className="primary" onClick={() => setShowForm(v => !v)}><Plus size={18}/> Add task</button><input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => void importBackup(event.target.files?.[0])}/></div></section>
     {backupMessage && <div className="backup-message" role="status">{backupMessage}</div>}
     <div className="backup-message" role="status">{driveMessage}</div>
 

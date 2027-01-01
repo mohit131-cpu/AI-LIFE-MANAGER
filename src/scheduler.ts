@@ -11,7 +11,7 @@ export interface ScheduleSettings {
 }
 
 const toMinutes = (time: string) => {
-  const match = /^(\\d{2}):(\\d{2})$/.exec(time || '');
+  const match = /^(\d{2}):(\d{2})$/.exec(time || '');
   if (!match) return NaN;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);

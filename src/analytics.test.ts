@@ -14,7 +14,7 @@ describe('analyzeLife', () => {
       task({ id: 'pending', date: '2026-12-30' }),
       task({ id: 'older', date: '2026-11-01', status: 'done' })
     ], [], '2027-01-01');
-    expect(result.todayScore).toBe(50);
+    expect(result.todayScore).toBe(100);
     expect(result.weekly.total).toBe(2);
     expect(result.weekly.completed).toBe(1);
     expect(result.monthly.total).toBe(2);

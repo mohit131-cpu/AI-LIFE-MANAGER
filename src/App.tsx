@@ -4,6 +4,8 @@ import type { Task } from './types';
 import { loadOrMigrateLifeOSData, writeLifeOSData, type LifeOSData } from './storage';
 import { carryForwardOverdueTasks } from './taskLifecycle';
 import { parseLifeOSBackup } from './backup';
+import { connectGoogleDrive, disconnectGoogleDrive, syncLifeOSData } from './googleDriveSync';
+import { GOOGLE_CLIENT_ID } from './config';
 import { createTask as addTaskRecord, deleteTask as deleteTaskRecord, filterTasks, finishTask as finishTaskRecord, markTaskDone, startTask as startTaskRecord, updateTask as updateTaskRecord } from './taskOperations';
 
 const todayKey = (date = new Date()) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
@@ -20,6 +22,11 @@ function App() {
   const lastCarryForwardDate = useRef(todayKey());
   const backupInput = useRef<HTMLInputElement>(null);
   const [backupMessage, setBackupMessage] = useState('');
+  const [driveConnected, setDriveConnected] = useState(false);
+  const [driveMessage, setDriveMessage] = useState('Drive sync is off');
+  const latestData = useRef(data);
+  const applyingRemote = useRef(false);
+  useEffect(() => { latestData.current = data; }, [data]);
   const [taskSearch, setTaskSearch] = useState('');
   const [taskStatus, setTaskStatus] = useState<'all' | 'todo' | 'doing' | 'done'>('all');
   const [taskProject, setTaskProject] = useState('all');
@@ -83,6 +90,60 @@ function App() {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const connectAndSyncDrive = async () => {
+    try {
+      setDriveMessage('Connecting to Google Drive…');
+      await connectGoogleDrive(GOOGLE_CLIENT_ID);
+      const savedAt = Number(localStorage.getItem('lifeos-local-updated-at') || 0);
+      const localAt = savedAt || Date.now();
+      const result = await syncLifeOSData(data, localAt);
+      if (result.direction === 'downloaded') {
+        applyingRemote.current = true;
+        await writeLifeOSData(result.data);
+        setData(result.data);
+      }
+      localStorage.setItem('lifeos-local-updated-at', String(result.updatedAt || localAt));
+      setDriveConnected(true);
+      setDriveMessage(result.direction === 'downloaded' ? 'Connected · latest data restored from Drive' : 'Connected · data synced with Drive');
+    } catch (error) {
+      disconnectGoogleDrive();
+      setDriveConnected(false);
+      setDriveMessage(error instanceof Error ? error.message : 'Google Drive connection failed');
+    }
+  };
+
+  useEffect(() => {
+    if (!ready || !driveConnected) return;
+    if (applyingRemote.current) { applyingRemote.current = false; return; }
+    localStorage.setItem('lifeos-local-updated-at', String(Date.now()));
+  }, [data, ready, driveConnected]);
+
+  useEffect(() => {
+    if (!ready || !driveConnected) return;
+    let busy = false;
+    const sync = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const localAt = Number(localStorage.getItem('lifeos-local-updated-at') || Date.now());
+        const result = await syncLifeOSData(latestData.current, localAt);
+        if (result.direction === 'downloaded') {
+          applyingRemote.current = true;
+          await writeLifeOSData(result.data);
+          setData(result.data);
+          setDriveMessage('Live sync · changes received from Drive');
+        } else if (result.direction === 'uploaded') {
+          setDriveMessage('Live sync · changes saved to Drive');
+        }
+        localStorage.setItem('lifeos-local-updated-at', String(result.updatedAt || localAt));
+      } catch (error) {
+        setDriveMessage(error instanceof Error ? error.message : 'Sync paused · local data is safe');
+      } finally { busy = false; }
+    };
+    const timer = window.setInterval(() => void sync(), 8000);
+    return () => window.clearInterval(timer);
+  }, [ready, driveConnected]);
 
   const exportBackup = () => {
     const backup = {
@@ -206,8 +267,9 @@ function App() {
       <div className="today-date">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
     </header>
 
-    <section className="intro"><div><div className="eyebrow">YOUR WORKDAY, CLEARLY TRACKED</div><h1>Plan it. Do it. Track it.</h1><p>Schedule your edits and shoots. Start and finish each task to keep a real record of your time.</p></div><div className="intro-actions"><button className="secondary" onClick={exportBackup}><Download size={16}/> Backup</button><button className="secondary" onClick={() => backupInput.current?.click()}><Upload size={16}/> Restore</button><button className="primary" onClick={() => setShowForm(v => !v)}><Plus size={18}/> Add task</button><input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => void importBackup(event.target.files?.[0])}/></div></section>
+    <section className="intro"><div><div className="eyebrow">YOUR WORKDAY, CLEARLY TRACKED</div><h1>Plan it. Do it. Track it.</h1><p>Schedule your edits and shoots. Start and finish each task to keep a real record of your time.</p></div><div className="intro-actions"><button className="secondary" onClick={exportBackup}><Download size={16}/> Backup</button><button className="secondary" onClick={() => backupInput.current?.click()}><Upload size={16}/> Restore</button><button className="secondary" onClick={() => void connectAndSyncDrive()}>☁ {driveConnected ? 'Drive connected' : 'Connect Drive'}</button><button className="primary" onClick={() => setShowForm(v => !v)}><Plus size={18}/> Add task</button><input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => void importBackup(event.target.files?.[0])}/></div></section>
     {backupMessage && <div className="backup-message" role="status">{backupMessage}</div>}
+    <div className="backup-message" role="status">{driveMessage}</div>
 
     {showForm && <section className="form-panel">
       <div className="form-heading"><h2>{editingTaskId ? 'Edit task' : 'Plan a task'}</h2><button className="btn-icon" onClick={() => { setShowForm(false); setEditingTaskId(null); }} aria-label="Close">×</button></div>

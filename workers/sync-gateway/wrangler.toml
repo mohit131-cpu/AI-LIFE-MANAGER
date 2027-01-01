@@ -1,0 +1,14 @@
+name = "lifeos-sync-gateway"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://mohit131-cpu.github.io"
+
+[[durable_objects.bindings]]
+name = "LIFEOS_SYNC"
+class_name = "LifeOSSyncObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LifeOSSyncObject"]

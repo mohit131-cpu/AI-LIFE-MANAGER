@@ -55,3 +55,30 @@ export function buildDailyPlan(tasks: Task[], date: string, settings: ScheduleSe
     suggestions
   };
 }
+
+
+export interface WeeklyPlanSummary {
+  totalPending: number;
+  totalMinutes: number;
+  busiestDate: string | null;
+  days: Array<{ date: string; count: number; minutes: number }>;
+}
+
+/** Seven-day forward workload view for lightweight weekly planning. */
+export function buildWeeklyPlanSummary(tasks: Task[], startDate: string): WeeklyPlanSummary {
+  const start = new Date(startDate + 'T12:00:00');
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(start);
+    date.setDate(start.getDate() + index);
+    const key = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+    const pending = tasks.filter(task => task.date === key && task.status !== 'done');
+    return { date: key, count: pending.length, minutes: pending.reduce((sum, task) => sum + Math.max(5, Math.round(task.duration || 30)), 0) };
+  });
+  const busiest = days.reduce((best, day) => day.minutes > (best?.minutes ?? 0) ? day : best, null as typeof days[number] | null);
+  return {
+    totalPending: days.reduce((sum, day) => sum + day.count, 0),
+    totalMinutes: days.reduce((sum, day) => sum + day.minutes, 0),
+    busiestDate: busiest && busiest.minutes > 0 ? busiest.date : null,
+    days
+  };
+}

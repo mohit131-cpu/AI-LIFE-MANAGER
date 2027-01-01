@@ -91,10 +91,10 @@ function App() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const connectAndSyncDrive = async () => {
+  const connectAndSyncDrive = async (silent = false) => {
     try {
       setDriveMessage('Connecting to Google Drive…');
-      await connectGoogleDrive(GOOGLE_CLIENT_ID);
+      await connectGoogleDrive(GOOGLE_CLIENT_ID, silent);
       const savedAt = Number(localStorage.getItem('lifeos-local-updated-at') || 0);
       const localAt = savedAt;
       const result = await syncLifeOSData(data, localAt);
@@ -104,14 +104,20 @@ function App() {
         setData(result.data);
       }
       localStorage.setItem('lifeos-local-updated-at', String(result.updatedAt || localAt));
+      localStorage.setItem('lifeos-drive-auto-reconnect', 'true');
       setDriveConnected(true);
       setDriveMessage(result.direction === 'downloaded' ? 'Connected · latest data restored from Drive' : 'Connected · data synced with Drive');
     } catch (error) {
       disconnectGoogleDrive();
       setDriveConnected(false);
-      setDriveMessage(error instanceof Error ? error.message : 'Google Drive connection failed');
+      setDriveMessage(silent ? 'Drive reconnect needed · tap Connect Drive once' : (error instanceof Error ? error.message : 'Google Drive connection failed'));
     }
   };
+
+  useEffect(() => {
+    if (!ready || localStorage.getItem('lifeos-drive-auto-reconnect') !== 'true') return;
+    void connectAndSyncDrive(true);
+  }, [ready]);
 
   useEffect(() => {
     if (!ready || !driveConnected) return;
@@ -267,7 +273,7 @@ function App() {
       <div className="today-date">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
     </header>
 
-    <section className="intro"><div><div className="eyebrow">YOUR WORKDAY, CLEARLY TRACKED</div><h1>Plan it. Do it. Track it.</h1><p>Schedule your edits and shoots. Start and finish each task to keep a real record of your time.</p></div><div className="intro-actions"><button className="secondary" onClick={exportBackup}><Download size={16}/> Backup</button><button className="secondary" onClick={() => backupInput.current?.click()}><Upload size={16}/> Restore</button><button className="secondary" onClick={() => void connectAndSyncDrive()}>☁ {driveConnected ? 'Drive connected' : 'Connect Drive'}</button><button className="primary" onClick={() => setShowForm(v => !v)}><Plus size={18}/> Add task</button><input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => void importBackup(event.target.files?.[0])}/></div></section>
+    <section className="intro"><div><div className="eyebrow">YOUR WORKDAY, CLEARLY TRACKED</div><h1>Plan it. Do it. Track it.</h1><p>Schedule your edits and shoots. Start and finish each task to keep a real record of your time.</p></div><div className="intro-actions"><button className="secondary" onClick={exportBackup}><Download size={16}/> Backup</button><button className="secondary" onClick={() => backupInput.current?.click()}><Upload size={16}/> Restore</button><button className="secondary" onClick={() => void connectAndSyncDrive(false)}>☁ {driveConnected ? 'Drive connected' : 'Connect Drive'}</button><button className="primary" onClick={() => setShowForm(v => !v)}><Plus size={18}/> Add task</button><input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => void importBackup(event.target.files?.[0])}/></div></section>
     {backupMessage && <div className="backup-message" role="status">{backupMessage}</div>}
     <div className="backup-message" role="status">{driveMessage}</div>
 

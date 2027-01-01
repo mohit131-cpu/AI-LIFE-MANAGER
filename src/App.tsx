@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Clock3, FolderKanban, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { Check, Clock3, Download, FolderKanban, Pencil, Play, Plus, Trash2, Upload } from 'lucide-react';
 import type { Task } from './types';
 import { loadOrMigrateLifeOSData, writeLifeOSData, type LifeOSData } from './storage';
 import { carryForwardOverdueTasks } from './taskLifecycle';
+import { parseLifeOSBackup } from './backup';
 
 const todayKey = (date = new Date()) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 const monthKey = (date = new Date()) => todayKey(date).slice(0, 7);
@@ -16,6 +17,8 @@ function App() {
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const lastCarryForwardDate = useRef(todayKey());
+  const backupInput = useRef<HTMLInputElement>(null);
+  const [backupMessage, setBackupMessage] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
@@ -76,6 +79,49 @@ function App() {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const exportBackup = () => {
+    const backup = {
+      app: 'LifeOS' as const, version: 1, exportedAt: new Date().toISOString(),
+      tasks: data.tasks, projects: data.projects, goals: data.goals, settings: data.settings
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `lifeos-backup-${todayKey()}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setBackupMessage('Backup downloaded. Keep this file somewhere safe.');
+  };
+
+  const importBackup = async (file?: File) => {
+    if (!file) return;
+    try {
+      const backup = parseLifeOSBackup(await file.text());
+      if (!window.confirm(`Restore ${backup.tasks.length} tasks and ${backup.projects.length} projects from this backup? Current data on this device will be replaced.`)) return;
+      const restored: LifeOSData = {
+        tasks: backup.tasks,
+        projects: backup.projects,
+        goals: backup.goals ?? [],
+        settings: {
+          wakeTime: typeof backup.settings?.wakeTime === 'string' ? backup.settings.wakeTime : emptyData.settings.wakeTime,
+          sleepTime: typeof backup.settings?.sleepTime === 'string' ? backup.settings.sleepTime : emptyData.settings.sleepTime,
+          breakMinutes: typeof backup.settings?.breakMinutes === 'number' && Number.isFinite(backup.settings.breakMinutes)
+            ? Math.min(120, Math.max(0, backup.settings.breakMinutes)) : emptyData.settings.breakMinutes
+        }
+      };
+      await writeLifeOSData(restored);
+      setData(restored);
+      setBackupMessage(`Restore complete: ${restored.tasks.length} tasks and ${restored.projects.length} projects recovered.`);
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? `Restore failed: ${error.message}` : 'Restore failed. The backup could not be read.');
+    } finally {
+      if (backupInput.current) backupInput.current.value = '';
+    }
+  };
 
   const updateTasks = (updater: (current: Task[]) => Task[]) => setData(current => ({ ...current, tasks: updater(current.tasks) }));
   const saveTask = () => {
@@ -170,7 +216,8 @@ function App() {
       <div className="today-date">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
     </header>
 
-    <section className="intro"><div><div className="eyebrow">YOUR WORKDAY, CLEARLY TRACKED</div><h1>Plan it. Do it. Track it.</h1><p>Schedule your edits and shoots. Start and finish each task to keep a real record of your time.</p></div><button className="primary" onClick={() => setShowForm(v => !v)}><Plus size={18}/> Add task</button></section>
+    <section className="intro"><div><div className="eyebrow">YOUR WORKDAY, CLEARLY TRACKED</div><h1>Plan it. Do it. Track it.</h1><p>Schedule your edits and shoots. Start and finish each task to keep a real record of your time.</p></div><div className="intro-actions"><button className="secondary" onClick={exportBackup}><Download size={16}/> Backup</button><button className="secondary" onClick={() => backupInput.current?.click()}><Upload size={16}/> Restore</button><button className="primary" onClick={() => setShowForm(v => !v)}><Plus size={18}/> Add task</button><input ref={backupInput} type="file" accept="application/json,.json" hidden onChange={event => void importBackup(event.target.files?.[0])}/></div></section>
+    {backupMessage && <div className="backup-message" role="status">{backupMessage}</div>}
 
     {showForm && <section className="form-panel">
       <div className="form-heading"><h2>{editingTaskId ? 'Edit task' : 'Plan a task'}</h2><button className="btn-icon" onClick={() => { setShowForm(false); setEditingTaskId(null); }} aria-label="Close">×</button></div>

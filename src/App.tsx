@@ -152,6 +152,8 @@ function App() {
   const [duration, setDuration] = useState(30);
   const [fixedTime, setFixedTime] = useState(false);
   const [fixedStartTime, setFixedStartTime] = useState('10:00');
+  const [dueTime, setDueTime] = useState('');
+  const [reminderMinutesBefore, setReminderMinutesBefore] = useState(10);
   const [showForm, setShowForm] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [taskNotes, setTaskNotes] = useState('');
@@ -170,6 +172,40 @@ function App() {
   useEffect(() => {
     localStorage.setItem('lifeos-projects', JSON.stringify(projects));
   }, [projects]);
+
+  // Browser reminders are delivered while this app is open. Missed deadlines
+  // are surfaced as overdue notifications when the app is reopened.
+  useEffect(() => {
+    const checkReminders = () => {
+      if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
+      const now = new Date();
+      const currentDate = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+      tasks.forEach(task => {
+        if (!task.dueTime || task.date !== currentDate || task.status === 'done') return;
+        const [hours, minutes] = task.dueTime.split(':').map(Number);
+        if (!Number.isFinite(hours) || !Number.isFinite(minutes) || hours > 23 || minutes > 59) return;
+        const dueMinutes = hours * 60 + minutes;
+        const lead = Math.max(0, Math.min(1440, task.reminderMinutesBefore ?? 10));
+        if (currentMinutes < dueMinutes - lead) return;
+        const key = `lifeos-reminder-${task.id}-${task.date}-${task.dueTime}-${lead}`;
+        if (localStorage.getItem(key)) return;
+        const overdue = currentMinutes >= dueMinutes;
+        try {
+          new Notification(overdue ? 'LifeOS · Task overdue' : 'LifeOS · Upcoming task', {
+            body: overdue ? `${task.title} was due at ${task.dueTime}.` : `${task.title} is due at ${task.dueTime}.`,
+            tag: key
+          });
+          localStorage.setItem(key, 'sent');
+        } catch (error) {
+          console.error('Reminder notification failed:', error);
+        }
+      });
+    };
+    checkReminders();
+    const timer = window.setInterval(checkReminders, 15000);
+    return () => window.clearInterval(timer);
+  }, [tasks]);
 
   // Carry overdue one-off tasks forward once per local calendar day.
   // Use a per-task date check so rerenders and StrictMode cannot duplicate work.
@@ -240,17 +276,28 @@ function App() {
     });
   }, [tasks, search, active, taskStatusFilter, taskProjectFilter, taskPriorityFilter, taskSort]);
 
+  const enableNotifications = async () => {
+    if (!('Notification' in window)) {
+      window.alert('This browser does not support notifications.');
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') window.alert('Notifications were not enabled. Allow them in your browser settings.');
+  };
+
   const addTask = () => {
     if (!title.trim() || duration < 5 || !taskDate) return;
 
     if (editingTaskId) {
       setTasks(prev => prev.map(task => task.id === editingTaskId
-        ? { ...task, title: title.trim(), notes: taskNotes.trim(), date: taskDate, duration, priority, project, recurrence, repeatEvery, recurrenceDays, fixedTime, startTime: fixedTime ? fixedStartTime : settings.wakeTime }
+        ? { ...task, title: title.trim(), notes: taskNotes.trim(), date: taskDate, dueTime: dueTime || undefined, reminderMinutesBefore, duration, priority, project, recurrence, repeatEvery, recurrenceDays, fixedTime, startTime: fixedTime ? fixedStartTime : settings.wakeTime }
         : task
       ));
       setEditingTaskId(null);
       setTitle('');
       setTaskNotes('');
+      setDueTime('');
+      setReminderMinutesBefore(10);
       setRecurrence('none');
       setRepeatEvery(1);
       setTaskDate(today());
@@ -267,6 +314,8 @@ function App() {
       notes: taskNotes.trim(),
       date: taskDate,
       startTime: fixedTime ? fixedStartTime : settings.wakeTime,
+      dueTime: dueTime || undefined,
+      reminderMinutesBefore,
       duration,
       priority,
       status: 'todo',
@@ -281,6 +330,8 @@ function App() {
     setTasks(prev => [newTask, ...prev]);
     setTitle('');
     setTaskNotes('');
+    setDueTime('');
+    setReminderMinutesBefore(10);
     setRecurrence('none');
     setRepeatEvery(1);
     setTaskDate(today());
@@ -294,6 +345,8 @@ function App() {
     setEditingTaskId(task.id);
     setTitle(task.title);
     setTaskNotes(task.notes || '');
+    setDueTime(task.dueTime || '');
+    setReminderMinutesBefore(task.reminderMinutesBefore ?? 10);
     setRecurrence(task.recurrence || 'none');
     setRepeatEvery(task.repeatEvery || 1);
     setRecurrenceDays(task.recurrenceDays || [1, 3, 5]);
@@ -676,7 +729,7 @@ function App() {
               {dateTasks.length === 0 ? <div className="empty-state">No tasks scheduled for this date.</div> : dateTasks.map(task => (
                 <div className="task-row" key={task.id}>
                   <button className="check-button" onClick={() => toggleTask(task.id)} aria-label="Toggle task">{task.status === 'done' ? <CheckCircle2 /> : <Circle />}</button>
-                  <div className="task-info"><strong className={task.status === 'done' ? 'done' : ''}>{task.title}</strong><small>{task.project} · {task.duration} min {task.recurrence && task.recurrence !== 'none' ? '· Repeats ' + task.recurrence : ''}</small></div>
+                  <div className="task-info"><strong className={task.status === 'done' ? 'done' : ''}>{task.title}</strong><small>{task.project} · {task.duration} min {task.dueTime ? `· Due ${task.dueTime}` : ''} {task.recurrence && task.recurrence !== 'none' ? '· Repeats ' + task.recurrence : ''}</small></div>
                   <span className={`priority ${task.priority}`}>{task.priority}</span>
                   <button className="delete-button" onClick={() => openTaskEditor(task)} aria-label="Edit task"><Pencil size={15} /></button>
                 </div>
@@ -921,6 +974,13 @@ function App() {
                   }))}
                 />
               </label>
+            </div>
+
+            <div className="settings-summary">
+              <strong>Task notifications</strong>
+              <p>{'Notification' in window ? `Browser permission: ${Notification.permission}` : 'Notifications are not supported in this browser.'}</p>
+              <button className="secondary-button" onClick={enableNotifications}>Enable browser notifications</button>
+              <p>LifeOS checks reminders every 15 seconds while open. If you reopen the app after a deadline, it shows an overdue notification. Background alerts while the app is closed require a push-notification service.</p>
             </div>
 
             <div className="settings-summary">
@@ -1215,6 +1275,13 @@ function App() {
 
               <label className="project-form-label">Task date</label>
               <input type="date" value={taskDate} onChange={e => setTaskDate(e.target.value)} />
+
+              <label className="project-form-label">Due time (optional)</label>
+              <input type="time" value={dueTime} onChange={e => setDueTime(e.target.value)} />
+              <label className="project-form-label">Remind me</label>
+              <select value={reminderMinutesBefore} onChange={e => setReminderMinutesBefore(Number(e.target.value))}>
+                <option value={0}>At due time</option><option value={5}>5 minutes before</option><option value={10}>10 minutes before</option><option value={15}>15 minutes before</option><option value={30}>30 minutes before</option><option value={60}>1 hour before</option>
+              </select>
 
               <select
                 value={project}

@@ -998,3 +998,17 @@ select:focus-visible {
 @media (max-width: 640px) {
   .planning-assistant-heading { flex-direction: column; }
 }
+
+.weekly-plan-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #24354a;
+  color: #9fb1c8;
+  font-size: 11px;
+}
+.weekly-plan-summary strong { color: #e3efff; }
+.weekly-plan-summary small { flex-basis: 100%; color: #7489a4; }

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 
 import type { Task, Priority, Project } from './types';
+import { toggleTaskWithRecurrence } from './taskLifecycle';
 import {
   buildDailySchedule,
   DEFAULT_WAKE_TIME,
@@ -360,54 +361,7 @@ function App() {
   };
 
   const toggleTask = (id: string) => {
-    setTasks(prev => {
-      const current = prev.find(task => task.id === id);
-      if (!current) return prev;
-      if (current.status === 'done') {
-        return prev.map(task => task.id === id ? { ...task, status: 'todo' } : task);
-      }
-
-      const completed = { ...current, status: 'done' as const };
-      const frequency = current.recurrence || 'none';
-      if (frequency === 'none' || current.nextOccurrenceCreated) {
-        return prev.map(task => task.id === id ? completed : task);
-      }
-
-      const nextDate = new Date(current.date + 'T12:00:00');
-      if (frequency === 'daily') nextDate.setDate(nextDate.getDate() + (current.repeatEvery || 1));
-      if (frequency === 'weekly') nextDate.setDate(nextDate.getDate() + 7 * (current.repeatEvery || 1));
-      if (frequency === 'custom') {
-        const allowed = current.recurrenceDays?.length ? current.recurrenceDays : [1, 3, 5];
-        do {
-          nextDate.setDate(nextDate.getDate() + 1);
-        } while (!allowed.includes(nextDate.getDay() === 0 ? 7 : nextDate.getDay()));
-      }
-      if (frequency === 'monthly') {
-        const day = nextDate.getDate();
-        nextDate.setDate(1);
-        nextDate.setMonth(nextDate.getMonth() + (current.repeatEvery || 1));
-        const lastDay = new Date(nextDate.getFullYear(), nextDate.getMonth() + 1, 0).getDate();
-        nextDate.setDate(Math.min(day, lastDay));
-      }
-      const isoDate = [
-        nextDate.getFullYear(),
-        String(nextDate.getMonth() + 1).padStart(2, '0'),
-        String(nextDate.getDate()).padStart(2, '0')
-      ].join('-');
-
-      const nextTask: Task = {
-        ...current,
-        id: crypto.randomUUID(),
-        date: isoDate,
-        status: 'todo',
-        createdAt: Date.now(),
-        nextOccurrenceCreated: false
-      };
-      return [
-        ...prev.map(task => task.id === id ? { ...completed, nextOccurrenceCreated: true } : task),
-        nextTask
-      ];
-    });
+    setTasks(prev => toggleTaskWithRecurrence(prev, id, () => crypto.randomUUID(), Date.now()));
   };
 
   const deleteTask = (id: string) => {

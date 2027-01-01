@@ -48,7 +48,7 @@ describe('task operations', () => {
     const tasks = [
       task(),
       task({ id: 't2', title: 'Podcast shoot', project: 'Client A', date: '2027-01-02', status: 'doing', notes: 'Mohit camera setup' }),
-      task({ id: 't3', title: 'Design poster', project: 'Client A', status: 'done' })
+      task({ id: 't3', title: 'Design poster', project: 'Client A', date: '2027-01-02', status: 'done' })
     ];
     expect(filterTasks(tasks, { status: 'doing', project: 'Client A' }).map(item => item.id)).toEqual(['t2']);
     expect(filterTasks(tasks, { date: '2027-01-01', query: 'CAPTIONS' }).map(item => item.id)).toEqual(['t1']);

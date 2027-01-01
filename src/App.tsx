@@ -16,6 +16,8 @@ import { buildDailyPlan, buildWeeklyPlanSummary } from './planning';
 import { analyzeLife, type AnalyticsGoal } from './analytics';
 import { getDailyRoutineReminder, type AutomationPreferences } from './automation';
 import AITaskAssistant from './ai/AITaskAssistant';
+import { HttpSyncTransport, isLifeOSData } from './syncClient';
+import { createSyncSnapshot, syncLifeOS, type RemoteSnapshot } from './sync';
 import {
   buildDailySchedule,
   DEFAULT_WAKE_TIME,
@@ -83,6 +85,12 @@ const initialTasks: Task[] = [
 ];
 
 function App() {
+  const [syncEndpoint, setSyncEndpoint] = useState(() => localStorage.getItem('lifeos-sync-endpoint') || '');
+  const [syncToken, setSyncToken] = useState(() => localStorage.getItem('lifeos-sync-token') || '');
+  const [syncStatus, setSyncStatus] = useState('');
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncConflict, setSyncConflict] = useState<RemoteSnapshot | null>(null);
+  const [lastSyncedRevision, setLastSyncedRevision] = useState(() => localStorage.getItem('lifeos-sync-revision'));
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState('');
   const [automationPreferences, setAutomationPreferences] = useState<AutomationPreferences>(() => {
@@ -354,6 +362,68 @@ function App() {
   const captureTaskByVoice = () => {
     const stop = startVoiceCapture(transcript => { setTitle(current => current ? current + ' ' + transcript : transcript); setVoiceStatus('Voice captured'); }, message => setVoiceStatus(message));
     if (stop) setVoiceStatus('Listening… speak your task');
+  };
+
+  const saveSyncConfig = (endpoint: string, token: string) => {
+    setSyncEndpoint(endpoint);
+    setSyncToken(token);
+    localStorage.setItem('lifeos-sync-endpoint', endpoint);
+    localStorage.setItem('lifeos-sync-token', token);
+    setSyncStatus('Sync settings saved on this device.');
+  };
+
+  const runSync = async (direction: 'automatic' | 'upload' | 'download' = 'automatic') => {
+    setSyncBusy(true);
+    setSyncStatus('');
+    try {
+      const transport = new HttpSyncTransport(syncEndpoint, syncToken);
+      const local = createSyncSnapshot({ tasks, projects, goals, settings }, Date.now());
+      const result = await syncLifeOS(local, transport, lastSyncedRevision, direction);
+      if (result.status === 'conflict') {
+        setSyncConflict(result.remote);
+        setSyncStatus('Conflict detected. Your local and cloud copies are both preserved. Choose which copy to keep.');
+      } else if (result.status === 'downloaded' && isLifeOSData(result.snapshot.data)) {
+        setTasks(result.snapshot.data.tasks);
+        setProjects(result.snapshot.data.projects);
+        setGoals(result.snapshot.data.goals);
+        setSettings(result.snapshot.data.settings);
+        setLastSyncedRevision(result.snapshot.revision);
+        localStorage.setItem('lifeos-sync-revision', result.snapshot.revision);
+        setSyncStatus('Cloud data downloaded. Local data will now be saved to this device.');
+      } else if (result.status === 'uploaded') {
+        setLastSyncedRevision(result.snapshot.revision);
+        localStorage.setItem('lifeos-sync-revision', result.snapshot.revision);
+        setSyncConflict(null);
+        setSyncStatus('This device is now synced to the cloud.');
+      } else {
+        if (result.snapshot) {
+          setLastSyncedRevision(result.snapshot.revision);
+          localStorage.setItem('lifeos-sync-revision', result.snapshot.revision);
+        }
+        setSyncStatus('Your data is already up to date.');
+      }
+    } catch (error) {
+      setSyncStatus(error instanceof Error ? error.message : 'Sync failed. Please try again.');
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const resolveSyncConflict = async (choice: 'local' | 'remote') => {
+    if (!syncConflict) return;
+    if (choice === 'remote') {
+      if (!isLifeOSData(syncConflict.data)) { setSyncStatus('The cloud snapshot is invalid and cannot be restored.'); return; }
+      setTasks(syncConflict.data.tasks);
+      setProjects(syncConflict.data.projects);
+      setGoals(syncConflict.data.goals);
+      setSettings(syncConflict.data.settings);
+      setLastSyncedRevision(syncConflict.revision);
+      localStorage.setItem('lifeos-sync-revision', syncConflict.revision);
+      setSyncConflict(null);
+      setSyncStatus('Cloud copy selected and restored on this device.');
+      return;
+    }
+    await runSync('upload');
   };
 
   const addAITask = (task: Task) => {
@@ -1029,6 +1099,20 @@ function App() {
               <p>{'Notification' in window ? `Browser permission: ${Notification.permission}` : 'Notifications are not supported in this browser.'}</p>
               <button className="secondary-button" onClick={enableNotifications}>Enable browser notifications</button>
               <p>LifeOS checks reminders every 15 seconds while open. If you reopen the app after a deadline, it shows an overdue notification. Background alerts while the app is closed require a push-notification service.</p>
+            </div>
+
+            <div className="settings-summary sync-settings">
+              <strong>Cross-device sync</strong>
+              <p>Connect a private sync gateway to move your LifeOS data between devices. Use the same gateway URL and access token on each device.</p>
+              <label>Sync gateway URL<input type="url" value={syncEndpoint} onChange={e => saveSyncConfig(e.target.value, syncToken)} placeholder="https://your-sync-worker.workers.dev" /></label>
+              <label>Private sync access token<input type="password" autoComplete="new-password" value={syncToken} onChange={e => saveSyncConfig(syncEndpoint, e.target.value)} placeholder="Enter the same secret on both devices" /></label>
+              <div className="sync-actions">
+                <button className="secondary-button" disabled={syncBusy || !syncEndpoint || !syncToken} onClick={() => void runSync('automatic')}>{syncBusy ? 'Syncing…' : 'Sync now'}</button>
+                <button className="secondary-button" disabled={syncBusy || !syncEndpoint || !syncToken} onClick={() => void runSync('download')}>Download cloud copy</button>
+              </div>
+              {syncStatus && <p role="status">{syncStatus}</p>}
+              {syncConflict && <div className="sync-conflict"><strong>Two different versions found</strong><p>Keep the copy from this device or replace it with the cloud copy. No automatic merge is performed.</p><div className="sync-actions"><button className="secondary-button" disabled={syncBusy} onClick={() => void resolveSyncConflict('local')}>Keep this device</button><button className="secondary-button" disabled={syncBusy} onClick={() => void resolveSyncConflict('remote')}>Use cloud copy</button></div></div>}
+              <small>Sync is optional. Your local database remains available. The access token is stored in this browser and grants access to your cloud snapshot; keep it private. Cloud data is not end-to-end encrypted.</small>
             </div>
 
             <div className="settings-summary automation-settings">

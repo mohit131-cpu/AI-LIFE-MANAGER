@@ -3,6 +3,7 @@ import { parseLifeOSBackup } from './backup';
 
 const validTask = { id: 't1', title: 'Task', notes: '', date: '2027-01-01', startTime: '10:00', duration: 30, priority: 'high', status: 'todo', project: 'Work', createdAt: 1 };
 const validProject = { id: 'p1', name: 'Work', description: '', deadline: '', status: 'active' };
+const validGoal = { id: 'g1', title: 'Fitness', category: 'Personal', target: 30, current: 10, unit: 'days', deadline: '2027-02-01', status: 'active', createdAt: 1 };
 
 describe('parseLifeOSBackup', () => {
   it('accepts a valid LifeOS backup', () => {
@@ -15,6 +16,13 @@ describe('parseLifeOSBackup', () => {
   it('rejects malformed task and project entries', () => {
     expect(() => parseLifeOSBackup(JSON.stringify({ app: 'LifeOS', tasks: [{}], projects: [validProject] }))).toThrow('invalid task or project');
     expect(() => parseLifeOSBackup(JSON.stringify({ app: 'LifeOS', tasks: [validTask], projects: [{}] }))).toThrow('invalid task or project');
+  });
+  it('accepts and preserves valid goal data with its full type', () => {
+    const backup = parseLifeOSBackup(JSON.stringify({ app: 'LifeOS', tasks: [], projects: [], goals: [validGoal] }));
+    expect(backup.goals?.[0]).toEqual(validGoal);
+  });
+  it('rejects malformed goal entries', () => {
+    expect(() => parseLifeOSBackup(JSON.stringify({ app: 'LifeOS', tasks: [], projects: [], goals: [{}] }))).toThrow('goals data is invalid');
   });
   it('rejects malformed optional sections', () => {
     expect(() => parseLifeOSBackup(JSON.stringify({ app: 'LifeOS', tasks: [], projects: [], goals: {} }))).toThrow('goals data is invalid');

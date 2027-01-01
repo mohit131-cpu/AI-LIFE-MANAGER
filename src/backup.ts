@@ -20,6 +20,7 @@ export interface LifeOSBackup {
   projects: Project[];
   goals?: BackupGoal[];
   settings?: Record<string, unknown>;
+  automationPreferences?: { morningEnabled: boolean; morningTime: string; eveningEnabled: boolean; eveningTime: string };
 }
 
 export function parseLifeOSBackup(raw: string): LifeOSBackup {
@@ -63,6 +64,15 @@ export function parseLifeOSBackup(raw: string): LifeOSBackup {
   }
   if (data.settings !== undefined && (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings))) {
     throw new Error('Backup settings data is invalid.');
+  }
+  if (data.automationPreferences !== undefined) {
+    const preferences = data.automationPreferences as Record<string, unknown> | null;
+    const validTime = (value: unknown) => typeof value === 'string' && /^(\\d{2}):(\\d{2})$/.test(value) &&
+      Number(value.slice(0, 2)) <= 23 && Number(value.slice(3, 5)) <= 59;
+    if (!preferences || typeof preferences.morningEnabled !== 'boolean' || typeof preferences.eveningEnabled !== 'boolean' ||
+        !validTime(preferences.morningTime) || !validTime(preferences.eveningTime)) {
+      throw new Error('Backup automation preferences are invalid.');
+    }
   }
   return data as unknown as LifeOSBackup;
 }

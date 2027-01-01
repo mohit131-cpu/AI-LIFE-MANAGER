@@ -1,4 +1,4 @@
-import type { Project, Task, UserSettings } from './types';
+import type { Project, Task } from './types';
 
 export interface LifeOSGoal {
   id: string; title: string; category: string; target: number; current: number;
@@ -8,7 +8,7 @@ export interface LifeOSData {
   tasks: Task[];
   projects: Project[];
   goals: LifeOSGoal[];
-  settings: UserSettings & { breakMinutes: number };
+  settings: { wakeTime: string; sleepTime: string; breakMinutes: number };
 }
 export const LIFEOS_DB_NAME = 'lifeos-local';
 export const LIFEOS_DB_VERSION = 1;

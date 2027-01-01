@@ -13,6 +13,7 @@ import { parseLifeOSBackup } from './backup';
 import { loadOrMigrateLifeOSData, writeLifeOSData } from './storage';
 import { startVoiceCapture } from './voice';
 import { buildDailyPlan, buildWeeklyPlanSummary } from './planning';
+import { analyzeLife, type AnalyticsGoal } from './analytics';
 import {
   buildDailySchedule,
   DEFAULT_WAKE_TIME,
@@ -490,6 +491,11 @@ function App() {
   const weeklyMinutes = weeklyTasks.filter(task => task.status === 'done').reduce((sum, task) => sum + task.duration, 0);
   const completionRate = weeklyTasks.length ? Math.round(weeklyCompleted / weeklyTasks.length * 100) : 0;
 
+  const lifeAnalytics = useMemo(
+    () => analyzeLife(tasks, goals as AnalyticsGoal[], today()),
+    [tasks, goals]
+  );
+
   const selectedCalendarDate = new Date(calendarDate + 'T12:00:00');
   const monthStart = new Date(selectedCalendarDate.getFullYear(), selectedCalendarDate.getMonth(), 1);
   const calendarGridStart = new Date(monthStart);
@@ -815,34 +821,47 @@ function App() {
         ) : active === 'Insights' ? (
           <section className="insights-page">
             <div className="projects-toolbar">
-              <div><span className="eyebrow">MEASURE WHAT MOVES YOU</span><h2>Productivity insights</h2><p>Based on tasks currently saved on this device.</p></div>
+              <div><span className="eyebrow">LIFE ANALYSIS · PERFORMANCE REVIEW</span><h2>Your life analytics</h2><p>Daily score, weekly/monthly patterns, goal momentum and areas needing attention.</p></div>
             </div>
             <div className="project-summary-grid">
-              <div className="stat-card"><CalendarDays /><small>TASKS THIS WEEK</small><strong>{weeklyTasks.length}</strong></div>
-              <div className="stat-card"><CheckCircle2 /><small>COMPLETED</small><strong>{weeklyCompleted}</strong></div>
-              <div className="stat-card"><Target /><small>COMPLETION RATE</small><strong>{completionRate}%</strong></div>
+              <div className="stat-card"><Activity /><small>TODAY'S PRODUCTIVITY SCORE</small><strong>{lifeAnalytics.todayScore}/100</strong></div>
+              <div className="stat-card"><CheckCircle2 /><small>7-DAY COMPLETION</small><strong>{lifeAnalytics.weekly.completionRate}%</strong></div>
+              <div className="stat-card"><CalendarDays /><small>30-DAY COMPLETION</small><strong>{lifeAnalytics.monthly.completionRate}%</strong></div>
             </div>
             <div className="insights-grid">
               <section className="task-section">
-                <span className="eyebrow">EXECUTION</span><h2>This week's progress</h2>
-                <div className="insight-big-number">{completionRate}%</div>
-                <div className="project-progress-track insight-track"><span style={{ width: `${completionRate}%` }} /></div>
-                <p className="schedule-note">{weeklyCompleted} completed out of {weeklyTasks.length} tasks dated this week.</p>
+                <span className="eyebrow">WEEKLY REVIEW</span><h2>Last 7 days</h2>
+                <div className="insight-big-number">{lifeAnalytics.weekly.completed}<small> / {lifeAnalytics.weekly.total}</small></div>
+                <div className="project-progress-track insight-track"><span style={{ width: `${lifeAnalytics.weekly.completionRate}%` }} /></div>
+                <p className="schedule-note">{lifeAnalytics.weekly.plannedHours.toFixed(1)}h of completed task time (planned-duration estimate). Best day: {lifeAnalytics.bestDay ? new Date(lifeAnalytics.bestDay + 'T12:00:00').toLocaleDateString('en-IN', { weekday: 'long' }) : 'Not enough data'}.</p>
               </section>
               <section className="task-section">
-                <span className="eyebrow">FOCUS TIME</span><h2>Completed work</h2>
-                <div className="insight-big-number">{(weeklyMinutes / 60).toFixed(1)}h</div>
-                <p className="schedule-note">Estimated time from completed tasks only. This is planned duration, not a measured timer.</p>
+                <span className="eyebrow">MONTHLY REVIEW</span><h2>Last 30 days</h2>
+                <div className="insight-big-number">{lifeAnalytics.monthly.completed}<small> / {lifeAnalytics.monthly.total}</small></div>
+                <div className="project-progress-track insight-track"><span style={{ width: `${lifeAnalytics.monthly.completionRate}%` }} /></div>
+                <p className="schedule-note">{lifeAnalytics.monthly.plannedHours.toFixed(1)}h of completed task time (planned-duration estimate).</p>
               </section>
             </div>
             <section className="task-section insights-breakdown">
-              <div className="section-header"><div><span className="eyebrow">TASK STATUS</span><h2>Workload breakdown</h2></div></div>
-              {(['todo', 'doing', 'done'] as const).map(status => {
-                const count = tasks.filter(task => task.status === status).length;
-                const pct = tasks.length ? Math.round(count / tasks.length * 100) : 0;
-                return <div className="breakdown-row" key={status}><div><span>{status === 'todo' ? 'To do' : status === 'doing' ? 'In progress' : 'Completed'}</span><strong>{count}</strong></div><div className="project-progress-track"><span style={{ width: `${pct}%` }} /></div></div>;
-              })}
+              <div className="section-header"><div><span className="eyebrow">PRODUCTIVITY TREND</span><h2>Daily execution · 7 days</h2></div></div>
+              <div className="analytics-trend">
+                {lifeAnalytics.dailyTrend.map(day => <div className="analytics-day" key={day.date} title={`${day.completed} of ${day.total} tasks completed`}>
+                  <div className="analytics-bar-track"><span style={{ height: `${day.score}%` }} /></div>
+                  <strong>{day.score}%</strong><small>{new Date(day.date + 'T12:00:00').toLocaleDateString('en-IN', { weekday: 'short' })}</small>
+                </div>)}
+              </div>
             </section>
+            <div className="insights-grid">
+              <section className="task-section">
+                <span className="eyebrow">GOAL MOMENTUM</span><h2>Goals progress</h2>
+                {lifeAnalytics.goals.length ? lifeAnalytics.goals.map(goal => <div className="breakdown-row" key={goal.id}><div><span>{goal.title}</span><strong>{goal.progress}%</strong></div><div className="project-progress-track"><span style={{ width: `${goal.progress}%` }} /></div></div>) : <p className="schedule-note">Add measurable goals to track long-term progress here.</p>}
+              </section>
+              <section className="task-section">
+                <span className="eyebrow">WEAK AREAS & NEXT ACTIONS</span><h2>What needs attention</h2>
+                {lifeAnalytics.weakAreas.length ? <ul className="planning-suggestions">{lifeAnalytics.weakAreas.map(item => <li key={item}>{item}</li>)}</ul> : <p className="schedule-note">No major execution gaps detected in the available task data.</p>}
+              </section>
+            </div>
+            <p className="schedule-note">Accuracy note: LifeOS currently estimates time from task duration. Actual time-spent tracking is not yet available, so these hours are not stopwatch measurements.</p>
           </section>
         ) : active === 'Projects' ? (
           <section className="projects-page">

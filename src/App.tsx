@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Check, Clock3, FolderKanban, PauseCircle, Play, Plus, Trash2 } from 'lucide-react';
+import { Check, Clock3, FolderKanban, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import type { Task } from './types';
 import { loadOrMigrateLifeOSData, writeLifeOSData, type LifeOSData } from './storage';
 
@@ -14,6 +14,7 @@ function App() {
   const [data, setData] = useState<LifeOSData>(emptyData);
   const [ready, setReady] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [project, setProject] = useState('');
   const [date, setDate] = useState(todayKey());
@@ -42,8 +43,17 @@ function App() {
   }, []);
 
   const updateTasks = (updater: (current: Task[]) => Task[]) => setData(current => ({ ...current, tasks: updater(current.tasks) }));
-  const addTask = () => {
+  const saveTask = () => {
     if (!title.trim()) return;
+    if (editingTaskId) {
+      updateTasks(current => current.map(item => item.id === editingTaskId ? {
+        ...item, title: title.trim(), notes: notes.trim(), date, startTime: plannedTime || '00:00',
+        dueTime: plannedTime || undefined, project: project.trim() || 'General', timeType: kind
+      } : item));
+      setEditingTaskId(null);
+      setTitle(''); setProject(''); setNotes(''); setDate(todayKey()); setPlannedTime(''); setKind('work'); setShowForm(false);
+      return;
+    }
     const task: Task = {
       id: crypto.randomUUID(), title: title.trim(), notes: notes.trim(), date, startTime: plannedTime || '00:00',
       dueTime: plannedTime || undefined, duration: 0, priority: 'medium', status: 'todo',
@@ -51,6 +61,20 @@ function App() {
     };
     updateTasks(current => [task, ...current]);
     setTitle(''); setProject(''); setNotes(''); setDate(todayKey()); setPlannedTime(''); setKind('work'); setShowForm(false);
+  };
+  const editTask = (task: Task) => {
+    setEditingTaskId(task.id);
+    setTitle(task.title); setProject(task.project || ''); setNotes(task.notes || '');
+    setDate(task.date); setPlannedTime(task.dueTime || ''); setKind(task.timeType || 'work');
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const markComplete = (task: Task) => {
+    const finishedAt = Date.now();
+    updateTasks(current => current.map(item => item.id === task.id ? {
+      ...item, status: 'done', actualFinishedAt: finishedAt,
+      actualDurationMinutes: item.actualStartedAt ? Math.max(0, Math.round((finishedAt - item.actualStartedAt) / 60000)) : 0
+    } : item));
   };
   const startTask = (task: Task) => updateTasks(current => current.map(item => item.id === task.id
     ? { ...item, status: 'doing', actualStartedAt: Date.now(), actualFinishedAt: undefined, actualDurationMinutes: undefined }
@@ -92,9 +116,10 @@ function App() {
         </div>}
       </div>
       <div className="task-controls">
-        {task.status === 'todo' && <button className="btn-start" onClick={() => startTask(task)}><Play size={15}/> Start</button>}
+        {task.status === 'todo' && <><button className="btn-start" onClick={() => startTask(task)}><Play size={15}/> Start</button><button className="btn-finish" onClick={() => markComplete(task)}><Check size={15}/> Mark done</button></>}
         {task.status === 'doing' && <button className="btn-finish" onClick={() => finishTask(task)}><Check size={15}/> Finish</button>}
         {task.status === 'done' && <span className="done-label"><Check size={15}/> Done</span>}
+        <button className="btn-icon" aria-label="Edit task" title="Edit task" onClick={() => editTask(task)}><Pencil size={15}/></button>
         <button className="btn-icon" aria-label="Delete task" onClick={() => removeTask(task.id)}><Trash2 size={15}/></button>
       </div>
     </article>;
@@ -109,7 +134,7 @@ function App() {
     <section className="intro"><div><div className="eyebrow">YOUR WORKDAY, CLEARLY TRACKED</div><h1>Plan it. Do it. Track it.</h1><p>Schedule your edits and shoots. Start and finish each task to keep a real record of your time.</p></div><button className="primary" onClick={() => setShowForm(v => !v)}><Plus size={18}/> Add task</button></section>
 
     {showForm && <section className="form-panel">
-      <div className="form-heading"><h2>Plan a task</h2><button className="btn-icon" onClick={() => setShowForm(false)} aria-label="Close">×</button></div>
+      <div className="form-heading"><h2>{editingTaskId ? 'Edit task' : 'Plan a task'}</h2><button className="btn-icon" onClick={() => { setShowForm(false); setEditingTaskId(null); }} aria-label="Close">×</button></div>
       <label>Task name<input autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Edit client vlog"/></label>
       <div className="form-grid">
         <label>Project / Client<input value={project} onChange={e => setProject(e.target.value)} placeholder="e.g. Motion Klicks / Client name"/></label>
@@ -118,7 +143,7 @@ function App() {
         <label>Planned time (optional)<input type="time" value={plannedTime} onChange={e => setPlannedTime(e.target.value)}/></label>
       </div>
       <label>Notes (optional)<textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="What needs to be done?"/></label>
-      <div className="form-actions"><button className="secondary" onClick={() => setShowForm(false)}>Cancel</button><button className="primary" disabled={!title.trim()} onClick={addTask}>Save task</button></div>
+      <div className="form-actions"><button className="secondary" onClick={() => { setShowForm(false); setEditingTaskId(null); }}>Cancel</button><button className="primary" disabled={!title.trim()} onClick={saveTask}>{editingTaskId ? 'Save changes' : 'Save task'}</button></div>
     </section>}
 
     {!ready ? <div className="empty">Loading your saved work…</div> : <>

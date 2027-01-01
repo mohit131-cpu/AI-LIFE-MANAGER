@@ -5,7 +5,7 @@ import {
   Clock3, LayoutDashboard, Plus, Search, Settings,
   Sparkles, Target, Trash2, Mic, FolderKanban
 } from 'lucide-react';
-import type { Task, Priority } from './types';
+import { buildDailySchedule } from './scheduler';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 

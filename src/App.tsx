@@ -4,6 +4,7 @@ import type { Task } from './types';
 import { loadOrMigrateLifeOSData, writeLifeOSData, type LifeOSData } from './storage';
 import { carryForwardOverdueTasks } from './taskLifecycle';
 import { parseLifeOSBackup } from './backup';
+import { createTask as addTaskRecord, deleteTask as deleteTaskRecord, filterTasks, finishTask as finishTaskRecord, markTaskDone, startTask as startTaskRecord, updateTask as updateTaskRecord } from './taskOperations';
 
 const todayKey = (date = new Date()) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 const monthKey = (date = new Date()) => todayKey(date).slice(0, 7);
@@ -19,6 +20,9 @@ function App() {
   const lastCarryForwardDate = useRef(todayKey());
   const backupInput = useRef<HTMLInputElement>(null);
   const [backupMessage, setBackupMessage] = useState('');
+  const [taskSearch, setTaskSearch] = useState('');
+  const [taskStatus, setTaskStatus] = useState<'all' | 'todo' | 'doing' | 'done'>('all');
+  const [taskProject, setTaskProject] = useState('all');
   const [showForm, setShowForm] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
@@ -127,10 +131,10 @@ function App() {
   const saveTask = () => {
     if (!title.trim()) return;
     if (editingTaskId) {
-      updateTasks(current => current.map(item => item.id === editingTaskId ? {
-        ...item, title: title.trim(), notes: notes.trim(), date, startTime: plannedTime || '00:00',
+      updateTasks(current => updateTaskRecord(current, editingTaskId, {
+        title: title.trim(), notes: notes.trim(), date, startTime: plannedTime || '00:00',
         dueTime: plannedTime || undefined, project: project.trim() || 'General', timeType: kind
-      } : item));
+      }));
       setEditingTaskId(null);
       setTitle(''); setProject(''); setNotes(''); setDate(todayKey()); setPlannedTime(''); setKind('work'); setShowForm(false);
       return;
@@ -140,7 +144,7 @@ function App() {
       dueTime: plannedTime || undefined, duration: 0, priority: 'medium', status: 'todo',
       project: project.trim() || 'General', createdAt: Date.now(), timeType: kind
     };
-    updateTasks(current => [task, ...current]);
+    updateTasks(current => addTaskRecord(current, task));
     setTitle(''); setProject(''); setNotes(''); setDate(todayKey()); setPlannedTime(''); setKind('work'); setShowForm(false);
   };
   const editTask = (task: Task) => {
@@ -150,33 +154,19 @@ function App() {
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  const markComplete = (task: Task) => {
-    const finishedAt = Date.now();
-    updateTasks(current => current.map(item => item.id === task.id ? {
-      ...item, status: 'done', actualFinishedAt: finishedAt,
-      actualDurationMinutes: item.actualStartedAt ? Math.max(0, Math.round((finishedAt - item.actualStartedAt) / 60000)) : 0
-    } : item));
-  };
-  const startTask = (task: Task) => updateTasks(current => current.map(item => item.id === task.id
-    ? { ...item, status: 'doing', actualStartedAt: Date.now(), actualFinishedAt: undefined, actualDurationMinutes: undefined }
-    : item));
-  const finishTask = (task: Task) => {
-    const finishedAt = Date.now();
-    updateTasks(current => current.map(item => {
-      if (item.id !== task.id) return item;
-      const startedAt = item.actualStartedAt ?? finishedAt;
-      return { ...item, status: 'done', actualFinishedAt: finishedAt, actualDurationMinutes: Math.max(0, Math.round((finishedAt - startedAt) / 60000)) };
-    }));
-  };
+  const markComplete = (task: Task) => updateTasks(current => markTaskDone(current, task.id));
+  const startTask = (task: Task) => updateTasks(current => startTaskRecord(current, task.id));
+  const finishTask = (task: Task) => updateTasks(current => finishTaskRecord(current, task.id));
   const removeTask = (id: string) => {
-    if (window.confirm('Delete this task and its time record?')) updateTasks(current => current.filter(task => task.id !== id));
+    if (window.confirm('Delete this task and its time record?')) updateTasks(current => deleteTaskRecord(current, id));
   };
 
   const sorted = useMemo(() => [...tasks].sort((a, b) => a.date.localeCompare(b.date) || (a.dueTime || '').localeCompare(b.dueTime || '') || a.createdAt - b.createdAt), [tasks]);
   const today = todayKey();
-  const todaysTasks = sorted.filter(task => task.date === today);
-  const upcoming = sorted.filter(task => task.date > today);
-  const active = sorted.filter(task => task.status === 'doing');
+  const visibleTasks = filterTasks(sorted, { query: taskSearch, status: taskStatus, project: taskProject });
+  const todaysTasks = visibleTasks.filter(task => task.date === today);
+  const upcoming = visibleTasks.filter(task => task.date > today);
+  const active = visibleTasks.filter(task => task.status === 'doing');
   const monthly = tasks.filter(task => task.date.startsWith(month));
   // Work belongs to the month it was actually finished, not merely the month it was planned.
   const monthHistory = tasks.filter(task => task.status === 'done' && task.actualFinishedAt && monthKey(new Date(task.actualFinishedAt)) === month);
@@ -232,6 +222,16 @@ function App() {
       <div className="form-actions"><button className="secondary" onClick={() => { setShowForm(false); setEditingTaskId(null); }}>Cancel</button><button className="primary" disabled={!title.trim()} onClick={saveTask}>{editingTaskId ? 'Save changes' : 'Save task'}</button></div>
     </section>}
 
+    {ready && !loadError && <section className="filter-bar" aria-label="Filter tasks">
+      <input aria-label="Search tasks" value={taskSearch} onChange={event => setTaskSearch(event.target.value)} placeholder="Search tasks, notes or clients…"/>
+      <select aria-label="Filter by status" value={taskStatus} onChange={event => setTaskStatus(event.target.value as 'all' | 'todo' | 'doing' | 'done')}>
+        <option value="all">All statuses</option><option value="todo">To do</option><option value="doing">In progress</option><option value="done">Completed</option>
+      </select>
+      <select aria-label="Filter by project" value={taskProject} onChange={event => setTaskProject(event.target.value)}>
+        <option value="all">All projects</option>{Array.from(new Set(tasks.map(task => task.project || 'General'))).sort().map(name => <option key={name} value={name}>{name}</option>)}
+      </select>
+      {(taskSearch || taskStatus !== 'all' || taskProject !== 'all') && <button className="secondary" onClick={() => { setTaskSearch(''); setTaskStatus('all'); setTaskProject('all'); }}>Clear filters</button>}
+    </section>}
     {loadError ? <div className="empty">LifeOS could not read saved data. Your records have not been replaced. Check browser storage availability, then reload this page. <button className="secondary" onClick={() => window.location.reload()}>Retry</button></div> : !ready ? <div className="empty">Loading your saved work…</div> : <>
       <section className="section">
         <div className="section-title"><div><div className="eyebrow">LIVE TRACKING</div><h2>In progress</h2></div><span className="count">{active.length} active</span></div>

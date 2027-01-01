@@ -72,3 +72,21 @@ export function toggleTaskWithRecurrence(
     nextTask
   ];
 }
+
+
+export function carryForwardOverdueTasks(tasks: Task[], runDate: string): Task[] {
+  let changed = false;
+  const next = tasks.map(task => {
+    const recurring = task.recurrence && task.recurrence !== 'none';
+    if (task.date >= runDate || task.status === 'done' || recurring) return task;
+
+    changed = true;
+    const carryNote = `[Carried forward from ${task.date}]`;
+    const notes = (task.notes || '').includes(carryNote)
+      ? (task.notes || '')
+      : [task.notes, carryNote].filter(Boolean).join('\\n');
+
+    return { ...task, date: runDate, notes };
+  });
+  return changed ? next : tasks;
+}

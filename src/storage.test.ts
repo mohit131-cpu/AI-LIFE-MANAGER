@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { readLegacyLifeOSData } from './storage';
+import type { LifeOSData } from './storage';
+
+const defaults: LifeOSData = {
+  tasks: [], projects: [], goals: [],
+  settings: { wakeTime: '10:00', sleepTime: '03:00', language: 'en', dailyWorkHours: 8, breakMinutes: 15 }
+};
+function memoryStorage(values: Record<string, string>) {
+  const data = { ...values };
+  return {
+    getItem: (key: string) => data[key] ?? null,
+    setItem: (key: string, value: string) => { data[key] = value; }
+  };
+}
+describe('readLegacyLifeOSData', () => {
+  it('preserves valid legacy tasks, projects, goals and settings', () => {
+    const task = { id: 't1', title: 'Edit', date: '2027-01-01' };
+    const project = { id: 'p1', name: 'Motion Klicks' };
+    const goal = { id: 'g1', title: 'Fitness' };
+    const storage = memoryStorage({
+      'lifeos-tasks': JSON.stringify([task]), 'lifeos-projects': JSON.stringify([project]),
+      'lifeos-goals': JSON.stringify([goal]), 'lifeos-settings': JSON.stringify({ wakeTime: '11:00', sleepTime: '02:00', breakMinutes: 20 })
+    });
+    const result = readLegacyLifeOSData(storage, defaults);
+    expect(result.tasks).toEqual([task]);
+    expect(result.projects).toEqual([project]);
+    expect(result.goals).toEqual([goal]);
+    expect(result.settings.wakeTime).toBe('11:00');
+    expect(result.settings.breakMinutes).toBe(20);
+  });
+  it('uses safe defaults for malformed legacy JSON and sections', () => {
+    const result = readLegacyLifeOSData(memoryStorage({ 'lifeos-tasks': '{', 'lifeos-projects': 'null', 'lifeos-goals': '{}' }), defaults);
+    expect(result.tasks).toEqual([]);
+    expect(result.projects.length).toBe(2);
+    expect(result.goals).toEqual([]);
+  });
+  it('clamps invalid break duration to supported range', () => {
+    const result = readLegacyLifeOSData(memoryStorage({ 'lifeos-settings': JSON.stringify({ breakMinutes: 999 }) }), defaults);
+    expect(result.settings.breakMinutes).toBe(120);
+  });
+});

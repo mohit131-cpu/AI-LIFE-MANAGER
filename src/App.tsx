@@ -14,6 +14,7 @@ import { loadOrMigrateLifeOSData, writeLifeOSData } from './storage';
 import { startVoiceCapture } from './voice';
 import { buildDailyPlan, buildWeeklyPlanSummary } from './planning';
 import { analyzeLife, type AnalyticsGoal } from './analytics';
+import { getDailyRoutineReminder, type AutomationPreferences } from './automation';
 import {
   buildDailySchedule,
   DEFAULT_WAKE_TIME,
@@ -83,6 +84,21 @@ const initialTasks: Task[] = [
 function App() {
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState('');
+  const [automationPreferences, setAutomationPreferences] = useState<AutomationPreferences>(() => {
+    try {
+      const saved = localStorage.getItem('lifeos-automation-preferences');
+      const parsed = saved ? JSON.parse(saved) : {};
+      return {
+        morningEnabled: parsed.morningEnabled !== false,
+        morningTime: typeof parsed.morningTime === 'string' ? parsed.morningTime : '10:15',
+        eveningEnabled: parsed.eveningEnabled !== false,
+        eveningTime: typeof parsed.eveningTime === 'string' ? parsed.eveningTime : '02:30'
+      };
+    } catch {
+      return { morningEnabled: true, morningTime: '10:15', eveningEnabled: true, eveningTime: '02:30' };
+    }
+  });
+
   const [tasks, setTasks] = useState<Task[]>(() => {
     try {
       const saved = localStorage.getItem('lifeos-tasks');
@@ -211,6 +227,30 @@ function App() {
       setStorageError('A database save failed. Your legacy browser backup is still retained.');
     });
   }, [storageReady, tasks, projects, goals, settings]);
+
+  useEffect(() => {
+    try { localStorage.setItem('lifeos-automation-preferences', JSON.stringify(automationPreferences)); }
+    catch (error) { console.error('Automation preferences could not be saved:', error); }
+  }, [automationPreferences]);
+
+  // Daily routine notifications are local and run while LifeOS is open.
+  useEffect(() => {
+    const checkRoutineReminders = () => {
+      if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
+      const now = new Date();
+      const currentDate = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+      const reminder = getDailyRoutineReminder(automationPreferences, currentDate, currentMinutes);
+      if (!reminder || localStorage.getItem(reminder.key)) return;
+      try {
+        new Notification(reminder.title, { body: reminder.body, tag: reminder.key });
+        localStorage.setItem(reminder.key, 'sent');
+      } catch (error) { console.error('Daily routine notification failed:', error); }
+    };
+    checkRoutineReminders();
+    const timer = window.setInterval(checkRoutineReminders, 15000);
+    return () => window.clearInterval(timer);
+  }, [automationPreferences]);
 
   // Browser reminders are delivered while this app is open. Missed deadlines
   // are surfaced as overdue notifications when the app is reopened.
@@ -999,6 +1039,20 @@ function App() {
               <p>{'Notification' in window ? `Browser permission: ${Notification.permission}` : 'Notifications are not supported in this browser.'}</p>
               <button className="secondary-button" onClick={enableNotifications}>Enable browser notifications</button>
               <p>LifeOS checks reminders every 15 seconds while open. If you reopen the app after a deadline, it shows an overdue notification. Background alerts while the app is closed require a push-notification service.</p>
+            </div>
+
+            <div className="settings-summary automation-settings">
+              <strong>Automated daily check-ins</strong>
+              <p>Choose when LifeOS nudges you to plan your day and review your progress. These reminders run while the app is open.</p>
+              <div className="automation-preference-row">
+                <label><input type="checkbox" checked={automationPreferences.morningEnabled} onChange={e => setAutomationPreferences(prev => ({ ...prev, morningEnabled: e.target.checked }))} /> Morning planning reminder</label>
+                <input aria-label="Morning reminder time" type="time" value={automationPreferences.morningTime} onChange={e => setAutomationPreferences(prev => ({ ...prev, morningTime: e.target.value }))} />
+              </div>
+              <div className="automation-preference-row">
+                <label><input type="checkbox" checked={automationPreferences.eveningEnabled} onChange={e => setAutomationPreferences(prev => ({ ...prev, eveningEnabled: e.target.checked }))} /> Night review reminder</label>
+                <input aria-label="Night review reminder time" type="time" value={automationPreferences.eveningTime} onChange={e => setAutomationPreferences(prev => ({ ...prev, eveningTime: e.target.value }))} />
+              </div>
+              <small>Morning: review priorities and schedule. Night: close open tasks and review the day.</small>
             </div>
 
             <div className="settings-summary">

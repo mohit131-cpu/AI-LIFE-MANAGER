@@ -12,7 +12,7 @@ import { getReminderDecision } from './reminders';
 import { parseLifeOSBackup } from './backup';
 import { loadOrMigrateLifeOSData, writeLifeOSData } from './storage';
 import { startVoiceCapture } from './voice';
-import { buildDailyPlan } from './planning';
+import { buildDailyPlan, buildWeeklyPlanSummary } from './planning';
 import {
   buildDailySchedule,
   DEFAULT_WAKE_TIME,
@@ -292,6 +292,11 @@ function App() {
   const dailyPlan = useMemo(
     () => buildDailyPlan(tasks, today(), settings),
     [tasks, settings]
+  );
+
+  const weeklyPlan = useMemo(
+    () => buildWeeklyPlanSummary(tasks, today()),
+    [tasks]
   );
 
   const filteredTasks = useMemo(() => {
@@ -1074,6 +1079,11 @@ function App() {
                 <ul className="planning-suggestions">
                   {dailyPlan.suggestions.map((suggestion, index) => <li key={index}>{suggestion}</li>)}
                 </ul>
+                <div className="weekly-plan-summary">
+                  <strong>Next 7 days</strong>
+                  <span>{weeklyPlan.totalPending} pending tasks · {(weeklyPlan.totalMinutes / 60).toFixed(1)}h planned</span>
+                  <small>{weeklyPlan.busiestDate ? `Busiest day: ${new Date(weeklyPlan.busiestDate + 'T12:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}` : 'No upcoming workload yet.'}</small>
+                </div>
                 {dailyPlan.overflow.length > 0 && (
                   <button className="secondary-button" onClick={() => {
                     const next = new Date();

@@ -150,6 +150,7 @@ function App() {
   const [taskNotes, setTaskNotes] = useState('');
   const [recurrence, setRecurrence] = useState<Task['recurrence']>('none');
   const [repeatEvery, setRepeatEvery] = useState(1);
+  const [recurrenceDays, setRecurrenceDays] = useState<number[]>([1, 3, 5]);
 
   useEffect(() => {
     localStorage.setItem('lifeos-tasks', JSON.stringify(tasks));
@@ -196,7 +197,7 @@ function App() {
 
     if (editingTaskId) {
       setTasks(prev => prev.map(task => task.id === editingTaskId
-        ? { ...task, title: title.trim(), notes: taskNotes.trim(), date: taskDate, duration, priority, project, recurrence, repeatEvery }
+        ? { ...task, title: title.trim(), notes: taskNotes.trim(), date: taskDate, duration, priority, project, recurrence, repeatEvery, recurrenceDays }
         : task
       ));
       setEditingTaskId(null);
@@ -224,7 +225,8 @@ function App() {
       project,
       createdAt: Date.now(),
       recurrence,
-      repeatEvery
+      repeatEvery,
+      recurrenceDays
     };
 
     setTasks(prev => [newTask, ...prev]);
@@ -245,6 +247,7 @@ function App() {
     setTaskNotes(task.notes || '');
     setRecurrence(task.recurrence || 'none');
     setRepeatEvery(task.repeatEvery || 1);
+    setRecurrenceDays(task.recurrenceDays || [1, 3, 5]);
     setTaskDate(task.date);
     setProject(task.project);
     setPriority(task.priority);
@@ -269,6 +272,12 @@ function App() {
       const nextDate = new Date(current.date + 'T12:00:00');
       if (frequency === 'daily') nextDate.setDate(nextDate.getDate() + (current.repeatEvery || 1));
       if (frequency === 'weekly') nextDate.setDate(nextDate.getDate() + 7 * (current.repeatEvery || 1));
+      if (frequency === 'custom') {
+        const allowed = current.recurrenceDays?.length ? current.recurrenceDays : [1, 3, 5];
+        do {
+          nextDate.setDate(nextDate.getDate() + 1);
+        } while (!allowed.includes(nextDate.getDay() === 0 ? 7 : nextDate.getDay()));
+      }
       if (frequency === 'monthly') {
         const day = nextDate.getDate();
         nextDate.setDate(1);
@@ -1079,8 +1088,18 @@ function App() {
                 <option value="daily">Daily</option>
                 <option value="weekly">Weekly</option>
                 <option value="monthly">Monthly</option>
+                <option value="custom">Selected weekdays</option>
               </select>
-              {recurrence !== 'none' && (
+              {recurrence === 'custom' && (
+                <div className="weekday-picker">
+                  {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((label, index) => {
+                    const day = index + 1;
+                    const checked = recurrenceDays.includes(day);
+                    return <button type="button" key={day} className={checked ? 'selected' : ''} onClick={() => setRecurrenceDays(days => checked ? days.filter(value => value !== day) : [...days, day].sort())}>{label}</button>;
+                  })}
+                </div>
+              )}
+              {recurrence !== 'none' && recurrence !== 'custom' && (
                 <label className="project-form-label">
                   Repeat every
                   <input type="number" min="1" max="365" value={repeatEvery} onChange={e => setRepeatEvery(Math.max(1, Math.min(365, Number(e.target.value) || 1)))} />

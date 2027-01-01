@@ -16,6 +16,7 @@ export interface Task {
   createdAt: number;
   recurrence?: 'none' | 'daily' | 'weekly' | 'monthly' | 'custom';
   repeatEvery?: number;
+  recurrenceDays?: number[];
   nextOccurrenceCreated?: boolean;
 }
 

@@ -870,7 +870,7 @@ function App() {
 
                   <button
                     className="delete-button"
-                    onClick={() => deleteTask(task.id)
+                    onClick={() => deleteTask(task.id)}
                     aria-label="Delete task"
                   >
                     <Trash2 size={16} />

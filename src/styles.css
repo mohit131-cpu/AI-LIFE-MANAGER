@@ -948,3 +948,53 @@ select:focus-visible {
 
 
 .voice-task-input{display:flex;align-items:center;gap:8px}.voice-task-input input{flex:1;min-width:0}.voice-button{display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap}.voice-status{display:block;color:#8ea4bf;font-size:10px;margin-top:6px}@media(max-width:480px){.voice-task-input{align-items:stretch}.voice-button{padding:0 10px}}
+
+
+/* Intelligent daily planning */
+.planning-assistant {
+  margin: 4px 0 22px;
+  padding: 17px 18px;
+  border: 1px solid #263b56;
+  border-radius: 12px;
+  background: linear-gradient(115deg, #101e31, #0d1623);
+}
+.planning-assistant-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.planning-assistant-heading h3 {
+  margin: 7px 0 4px;
+  color: #e8f1ff;
+  font: 600 17px 'Space Grotesk';
+}
+.planning-assistant-heading p {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.planning-score {
+  flex-shrink: 0;
+  border: 1px solid #31547a;
+  border-radius: 20px;
+  padding: 6px 10px;
+  color: #8fc6ff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.planning-suggestions {
+  display: grid;
+  gap: 7px;
+  margin: 13px 0 0;
+  padding-left: 18px;
+  color: #aebdd0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.planning-assistant .secondary-button {
+  margin-top: 12px;
+}
+@media (max-width: 640px) {
+  .planning-assistant-heading { flex-direction: column; }
+}

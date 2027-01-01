@@ -177,8 +177,23 @@ function App() {
         setDriveMessage(error instanceof Error ? error.message : 'Sync paused · local data is safe');
       } finally { busy = false; }
     };
-    const timer = window.setInterval(() => void sync(), 8000);
-    return () => window.clearInterval(timer);
+    // Poll frequently while the app is visible; browsers throttle background tabs.
+    // Sync immediately whenever the user returns to the app or network reconnects.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void sync();
+    }, 3000);
+    const syncOnReturn = () => {
+      if (document.visibilityState === 'visible') void sync();
+    };
+    window.addEventListener('focus', syncOnReturn);
+    window.addEventListener('online', syncOnReturn);
+    document.addEventListener('visibilitychange', syncOnReturn);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', syncOnReturn);
+      window.removeEventListener('online', syncOnReturn);
+      document.removeEventListener('visibilitychange', syncOnReturn);
+    };
   }, [ready, driveConnected]);
 
   const exportBackup = () => {

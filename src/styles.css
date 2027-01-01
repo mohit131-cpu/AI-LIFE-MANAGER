@@ -910,3 +910,15 @@ select:focus-visible {
 .weekday-picker { display:flex; flex-wrap:wrap; gap:7px; margin:10px 0; }
 .weekday-picker button { border:1px solid #28384d; background:#0c131e; color:#9aabc0; border-radius:8px; padding:8px 12px; cursor:pointer; }
 .weekday-picker button.selected { background:#12365b; border-color:#1687ff; color:#fff; }
+
+
+/* SMART TASK FILTER CONTROLS */
+.task-filter-controls { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+.task-filter-controls .search-box { flex:1 1 220px; min-width:180px; }
+.task-filter-controls select { min-width:125px; max-width:100%; padding:10px 12px; border:1px solid #263449; border-radius:9px; background:#0c131e; color:#c6d2e2; font:inherit; font-size:11px; }
+.task-filter-controls .secondary-button { margin:0; white-space:nowrap; }
+@media(max-width:700px) {
+  .task-filter-controls { width:100%; }
+  .task-filter-controls .search-box { flex-basis:100%; }
+  .task-filter-controls select { flex:1 1 42%; min-width:0; }
+}

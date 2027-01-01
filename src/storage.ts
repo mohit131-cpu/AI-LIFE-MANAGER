@@ -72,7 +72,7 @@ export async function readLifeOSData(): Promise<LifeOSData | null> {
   } finally { db.close(); }
 }
 
-export async function writeLifeOSData(data: LifeOSData): Promise<void> {
+async function persistLifeOSData(data: LifeOSData): Promise<void> {
   const db = await openDatabase();
   try {
     await new Promise<void>((resolve, reject) => {
@@ -83,6 +83,11 @@ export async function writeLifeOSData(data: LifeOSData): Promise<void> {
       tx.onabort = () => reject(tx.error ?? new Error('LifeOS save transaction aborted.'));
     });
   } finally { db.close(); }
+}
+
+export function writeLifeOSData(data: LifeOSData): Promise<void> {
+  // Serialize snapshots so a slower older transaction can never overwrite newer app state.
+  return enqueueDatabaseWrite(() => persistLifeOSData(data));
 }
 
 export async function loadOrMigrateLifeOSData(

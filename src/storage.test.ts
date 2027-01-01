@@ -29,11 +29,13 @@ describe('readLegacyLifeOSData', () => {
     expect(result.settings.wakeTime).toBe('11:00');
     expect(result.settings.breakMinutes).toBe(20);
   });
-  it('uses safe defaults for malformed legacy JSON and sections', () => {
-    const result = readLegacyLifeOSData(memoryStorage({ 'lifeos-tasks': '{', 'lifeos-projects': 'null', 'lifeos-goals': '{}' }), defaults);
-    expect(result.tasks).toEqual([]);
-    expect(result.projects.length).toBe(2);
-    expect(result.goals).toEqual([]);
+  it('stops migration when a legacy section contains malformed JSON', () => {
+    expect(() => readLegacyLifeOSData(memoryStorage({ 'lifeos-tasks': '{' }), defaults))
+      .toThrow('lifeos-tasks');
+  });
+  it('stops migration when legacy storage cannot be read', () => {
+    const blockedStorage = { getItem: () => { throw new Error('Storage access denied'); } };
+    expect(() => readLegacyLifeOSData(blockedStorage, defaults)).toThrow('Storage access denied');
   });
   it('recovers from null settings without crashing', () => {
     const result = readLegacyLifeOSData(memoryStorage({ 'lifeos-settings': 'null' }), defaults);

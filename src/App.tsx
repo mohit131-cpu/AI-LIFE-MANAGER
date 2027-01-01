@@ -139,6 +139,7 @@ function App() {
   const [active, setActive] = useState('Overview');
   const [calendarDate, setCalendarDate] = useState(today());
   const [calendarView, setCalendarView] = useState<'month' | 'week'>('month');
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [taskStatusFilter, setTaskStatusFilter] = useState('all');
   const [taskProjectFilter, setTaskProjectFilter] = useState('all');
@@ -466,6 +467,11 @@ function App() {
   const dateTasks = tasks.filter(task => task.date === calendarDate);
   const overdueTasks = tasks.filter(task => task.date < today() && task.status !== 'done');
   const formatCalendarDate = (value: string) => new Date(value + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const moveTaskToDate = (taskId: string, targetDate: string) => {
+    if (!taskId || !targetDate) return;
+    setTasks(current => current.map(task => task.id === taskId ? { ...task, date: targetDate } : task));
+    setDraggedTaskId(null);
+  };
 
   const openProjectForm = (item?: Project) => {
     setEditingProjectId(item?.id ?? null);
@@ -636,10 +642,11 @@ function App() {
                   const done = tasks.filter(task => task.date === day && task.status === 'done').length;
                   const inMonth = day.slice(0,7) === calendarDate.slice(0,7);
                   return (
-                    <button key={day} className={`calendar-day ${inMonth ? '' : 'outside-month'} ${day === calendarDate ? 'selected' : ''} ${day === today() ? 'is-today' : ''}`} onClick={() => setCalendarDate(day)}>
+                    <button key={day} className={`calendar-day ${inMonth ? '' : 'outside-month'} ${day === calendarDate ? 'selected' : ''} ${day === today() ? 'is-today' : ''} ${draggedTaskId ? 'drop-ready' : ''}`} onClick={() => setCalendarDate(day)} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (draggedTaskId) moveTaskToDate(draggedTaskId, day); }}>
                       <span>{Number(day.slice(8,10))}</span>
                       {count > 0 && <small>{done}/{count} tasks</small>}
-                      {count > 0 && <i />}
+                      {tasks.filter(task => task.date === day).slice(0, 2).map(task => <span key={task.id} className="calendar-task-chip" draggable onDragStart={e => { e.stopPropagation(); setDraggedTaskId(task.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', task.id); }} onDragEnd={() => setDraggedTaskId(null)} onClick={e => { e.stopPropagation(); openTaskEditor(task); }}>{task.title}</span>)}
+                      {count > 2 && <small>+{count - 2} more</small>}
                     </button>
                   );
                 })}
@@ -649,10 +656,11 @@ function App() {
                 {weekDays.map(day => {
                   const dayTasks = tasks.filter(task => task.date === day);
                   return (
-                    <button key={day} className={`week-day-card ${day === calendarDate ? 'selected' : ''} ${day === today() ? 'is-today' : ''}`} onClick={() => setCalendarDate(day)}>
+                    <button key={day} className={`week-day-card ${day === calendarDate ? 'selected' : ''} ${day === today() ? 'is-today' : ''} ${draggedTaskId ? 'drop-ready' : ''}`} onClick={() => setCalendarDate(day)} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (draggedTaskId) moveTaskToDate(draggedTaskId, day); }}>
                       <small>{new Date(day + 'T12:00:00').toLocaleDateString('en-IN', { weekday: 'short' })}</small>
                       <strong>{Number(day.slice(8,10))}</strong>
                       <span>{dayTasks.length} tasks</span>
+                      {dayTasks.slice(0,2).map(task => <span key={task.id} className="calendar-task-chip" draggable onDragStart={e => { e.stopPropagation(); setDraggedTaskId(task.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', task.id); }} onDragEnd={() => setDraggedTaskId(null)} onClick={e => { e.stopPropagation(); openTaskEditor(task); }}>{task.title}</span>)}
                       <span>{dayTasks.filter(task => task.status === 'done').length} done</span>
                     </button>
                   );

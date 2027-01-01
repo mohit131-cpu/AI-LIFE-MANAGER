@@ -11,6 +11,7 @@ import { carryForwardOverdueTasks, toggleTaskWithRecurrence } from './taskLifecy
 import { getReminderDecision } from './reminders';
 import { parseLifeOSBackup } from './backup';
 import { loadOrMigrateLifeOSData, writeLifeOSData } from './storage';
+import { startVoiceCapture } from './voice';
 import {
   buildDailySchedule,
   DEFAULT_WAKE_TIME,
@@ -152,6 +153,7 @@ function App() {
   const [taskPriorityFilter, setTaskPriorityFilter] = useState('all');
   const [taskSort, setTaskSort] = useState('date');
   const [title, setTitle] = useState('');
+  const [voiceStatus, setVoiceStatus] = useState('');
   const [taskDate, setTaskDate] = useState(today());
   const [project, setProject] = useState('Personal');
   const [priority, setPriority] = useState<Priority>('medium');
@@ -312,6 +314,11 @@ function App() {
     }
     const permission = await Notification.requestPermission();
     if (permission !== 'granted') globalThis.alert('Notifications were not enabled. Allow them in your browser settings.');
+  };
+
+  const captureTaskByVoice = () => {
+    const stop = startVoiceCapture(transcript => { setTitle(current => current ? current + ' ' + transcript : transcript); setVoiceStatus('Voice captured'); }, message => setVoiceStatus(message));
+    if (stop) setVoiceStatus('Listening… speak your task');
   };
 
   const addTask = () => {
@@ -1208,12 +1215,11 @@ function App() {
                 </button>
               </div>
 
-              <input
-                autoFocus
-                placeholder="What needs to get done?"
-                value={title}
-                onChange={e => setTitle(e.target.value)}
-              />
+              <div className="voice-task-input">
+                <input autoFocus placeholder="What needs to get done?" value={title} onChange={e => setTitle(e.target.value)} />
+                <button type="button" className="secondary-button voice-button" onClick={captureTaskByVoice} aria-label="Add task by voice"><Activity size={15} /> Voice</button>
+              </div>
+              {voiceStatus && <small className="voice-status" role="status">{voiceStatus}</small>}
 
               <label className="project-form-label">Notes</label>
               <textarea value={taskNotes} onChange={e => setTaskNotes(e.target.value)} placeholder="Optional details or next action" rows={3} />

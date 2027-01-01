@@ -6,7 +6,7 @@ import {
   Sparkles, Target, Trash2, FolderKanban, X
 } from 'lucide-react';
 
-import type { Task, Priority } from './types';
+import type { Task, Priority, Project } from './types';
 import {
   buildDailySchedule,
   DEFAULT_WAKE_TIME,
@@ -90,6 +90,24 @@ function App() {
     }
   });
 
+  const [projects, setProjects] = useState<Project[]>(() => {
+    try {
+      const saved = localStorage.getItem('lifeos-projects');
+      return saved ? JSON.parse(saved) : [
+        { id: 'motion-klicks', name: 'Motion Klicks', description: 'Agency operations and client work', deadline: '', status: 'active' },
+        { id: 'personal', name: 'Personal', description: 'Personal tasks and life admin', deadline: '', status: 'active' }
+      ];
+    } catch {
+      return [];
+    }
+  });
+  const [projectFormOpen, setProjectFormOpen] = useState(false);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+  const [projectName, setProjectName] = useState('');
+  const [projectDescription, setProjectDescription] = useState('');
+  const [projectDeadline, setProjectDeadline] = useState('');
+  const [projectStatus, setProjectStatus] = useState<Project['status']>('active');
+
   const [active, setActive] = useState('Overview');
   const [search, setSearch] = useState('');
   const [title, setTitle] = useState('');
@@ -105,6 +123,10 @@ function App() {
   useEffect(() => {
     localStorage.setItem('lifeos-settings', JSON.stringify(settings));
   }, [settings]);
+
+  useEffect(() => {
+    localStorage.setItem('lifeos-projects', JSON.stringify(projects));
+  }, [projects]);
 
   const todayTasks = tasks.filter(task => task.date === today());
 
@@ -171,6 +193,58 @@ function App() {
 
   const deleteTask = (id: string) => {
     setTasks(prev => prev.filter(task => task.id !== id));
+  };
+
+  const openProjectForm = (item?: Project) => {
+    setEditingProjectId(item?.id ?? null);
+    setProjectName(item?.name ?? '');
+    setProjectDescription(item?.description ?? '');
+    setProjectDeadline(item?.deadline ?? '');
+    setProjectStatus(item?.status ?? 'active');
+    setProjectFormOpen(true);
+  };
+
+  const saveProject = () => {
+    const cleanName = projectName.trim();
+    if (!cleanName) return;
+
+    const duplicate = projects.some(p =>
+      p.name.toLowerCase() === cleanName.toLowerCase() && p.id !== editingProjectId
+    );
+    if (duplicate) {
+      window.alert('A project with this name already exists.');
+      return;
+    }
+
+    if (editingProjectId) {
+      const previous = projects.find(p => p.id === editingProjectId);
+      setProjects(items => items.map(p => p.id === editingProjectId
+        ? { ...p, name: cleanName, description: projectDescription.trim(), deadline: projectDeadline, status: projectStatus }
+        : p
+      ));
+      if (previous && previous.name !== cleanName) {
+        setTasks(items => items.map(task =>
+          task.project === previous.name ? { ...task, project: cleanName } : task
+        ));
+      }
+    } else {
+      setProjects(items => [...items, {
+        id: crypto.randomUUID(),
+        name: cleanName,
+        description: projectDescription.trim(),
+        deadline: projectDeadline,
+        status: projectStatus
+      }]);
+    }
+    setProjectFormOpen(false);
+  };
+
+  const deleteProject = (item: Project) => {
+    if (!window.confirm(`Delete "${item.name}"? Existing tasks will be preserved and moved to Personal.`)) return;
+    setProjects(items => items.filter(p => p.id !== item.id));
+    setTasks(items => items.map(task =>
+      task.project === item.name ? { ...task, project: 'Personal' } : task
+    ));
   };
 
   const navItems = [
@@ -245,7 +319,80 @@ function App() {
           )}
         </header>
 
-        {active === 'Settings' ? (
+        {active === 'Projects' ? (
+          <section className="projects-page">
+            <div className="projects-toolbar">
+              <div>
+                <span className="eyebrow">PLAN · TRACK · COMPLETE</span>
+                <h2>Your projects</h2>
+                <p>Manage projects, deadlines and related tasks in one place.</p>
+              </div>
+              <button className="primary-button" onClick={() => openProjectForm()}>
+                <Plus size={17} /> New project
+              </button>
+            </div>
+
+            <div className="project-summary-grid">
+              <div className="stat-card"><FolderKanban /><small>ALL PROJECTS</small><strong>{projects.length}</strong></div>
+              <div className="stat-card"><Activity /><small>ACTIVE</small><strong>{projects.filter(p => p.status === 'active').length}</strong></div>
+              <div className="stat-card"><CheckCircle2 /><small>COMPLETED</small><strong>{projects.filter(p => p.status === 'completed').length}</strong></div>
+            </div>
+
+            {projects.length === 0 ? (
+              <div className="task-section empty-state">No projects yet. Create your first project.</div>
+            ) : (
+              <div className="projects-grid">
+                {projects.map(item => {
+                  const linked = tasks.filter(task => task.project === item.name);
+                  const done = linked.filter(task => task.status === 'done').length;
+                  const percent = linked.length ? Math.round(done / linked.length * 100) : 0;
+                  return (
+                    <article className="project-card" key={item.id}>
+                      <div className="project-card-top">
+                        <span className={`project-status ${item.status}`}>{item.status}</span>
+                        <div className="project-actions">
+                          <button className="delete-button" onClick={() => openProjectForm(item)} aria-label={`Edit ${item.name}`}><Settings size={16} /></button>
+                          <button className="delete-button" onClick={() => deleteProject(item)} aria-label={`Delete ${item.name}`}><Trash2 size={16} /></button>
+                        </div>
+                      </div>
+                      <h3>{item.name}</h3>
+                      <p className="project-description">{item.description || 'No description added.'}</p>
+                      {item.deadline && <p className="project-deadline"><CalendarDays size={14} /> Deadline: {new Date(item.deadline + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>}
+                      <div className="project-progress-label"><span>Task progress</span><strong>{percent}%</strong></div>
+                      <div className="project-progress-track"><span style={{ width: `${percent}%` }} /></div>
+                      <div className="project-card-footer"><span>{done} of {linked.length} completed</span><span>{linked.length - done} remaining</span></div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {projectFormOpen && (
+              <div className="modal-backdrop">
+                <div className="task-modal">
+                  <div className="section-header">
+                    <h2>{editingProjectId ? 'Edit project' : 'Create project'}</h2>
+                    <button className="delete-button" onClick={() => setProjectFormOpen(false)} aria-label="Close"><X size={18} /></button>
+                  </div>
+                  <label className="project-form-label">Project name</label>
+                  <input value={projectName} onChange={e => setProjectName(e.target.value)} placeholder="e.g. Motion Klicks website" autoFocus />
+                  <label className="project-form-label">Description</label>
+                  <input value={projectDescription} onChange={e => setProjectDescription(e.target.value)} placeholder="What is this project about?" />
+                  <label className="project-form-label">Deadline</label>
+                  <input type="date" value={projectDeadline} onChange={e => setProjectDeadline(e.target.value)} />
+                  <label className="project-form-label">Status</label>
+                  <select value={projectStatus} onChange={e => setProjectStatus(e.target.value as Project['status'])}>
+                    <option value="active">Active</option><option value="paused">Paused</option><option value="completed">Completed</option>
+                  </select>
+                  <div className="modal-actions">
+                    <button onClick={() => setProjectFormOpen(false)}>Cancel</button>
+                    <button className="primary-button" onClick={saveProject} disabled={!projectName.trim()}>Save project</button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+        ) : active === 'Settings' ? (
           <section className="task-section settings-section">
             <div className="section-header">
               <div>
@@ -505,10 +652,8 @@ function App() {
                 value={project}
                 onChange={e => setProject(e.target.value)}
               >
-                <option>Personal</option>
-                <option>Motion Klicks</option>
-                <option>Client Work</option>
-                <option>Fitness</option>
+                {projects.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}
+                {!projects.some(item => item.name === 'Personal') && <option>Personal</option>}
               </select>
 
               <select

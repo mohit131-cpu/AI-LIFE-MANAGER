@@ -3,8 +3,10 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Activity, CalendarDays, CheckCircle2, Circle,
   Clock3, LayoutDashboard, Plus, Search, Settings,
-  Sparkles, Target, Trash2, Mic, FolderKanban
+  Sparkles, Target, Trash2, FolderKanban, X
 } from 'lucide-react';
+
+import type { Task, Priority } from './types';
 import { buildDailySchedule } from './scheduler';
 
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -15,7 +17,7 @@ const initialTasks: Task[] = [
     title: 'Plan daily priorities',
     notes: '',
     date: today(),
-    startTime: '09:00',
+    startTime: '10:00',
     duration: 20,
     priority: 'high',
     status: 'todo',
@@ -27,7 +29,7 @@ const initialTasks: Task[] = [
     title: 'Review client video edits',
     notes: '',
     date: today(),
-    startTime: '10:00',
+    startTime: '10:30',
     duration: 60,
     priority: 'urgent',
     status: 'todo',
@@ -39,7 +41,7 @@ const initialTasks: Task[] = [
     title: 'Deep work editing session',
     notes: '',
     date: today(),
-    startTime: '11:30',
+    startTime: '11:45',
     duration: 120,
     priority: 'high',
     status: 'doing',
@@ -63,22 +65,33 @@ function App() {
   const [title, setTitle] = useState('');
   const [project, setProject] = useState('Personal');
   const [priority, setPriority] = useState<Priority>('medium');
+  const [duration, setDuration] = useState(30);
   const [showForm, setShowForm] = useState(false);
 
   useEffect(() => {
     localStorage.setItem('lifeos-tasks', JSON.stringify(tasks));
   }, [tasks]);
 
-  const todayTasks = tasks.filter(t => t.date === today());
-  const completed = tasks.filter(t => t.status === 'done').length;
-  const progress = tasks.length
-    ? Math.round(completed / tasks.length * 100)
+  const todayTasks = tasks.filter(task => task.date === today());
+
+  const completed = todayTasks.filter(
+    task => task.status === 'done'
+  ).length;
+
+  const progress = todayTasks.length
+    ? Math.round((completed / todayTasks.length) * 100)
     : 0;
+
+  const dailySchedule = useMemo(
+    () => buildDailySchedule(tasks, today()),
+    [tasks]
+  );
 
   const filteredTasks = useMemo(() => {
     return tasks.filter(task => {
-      const matchesSearch =
-        task.title.toLowerCase().includes(search.toLowerCase());
+      const matchesSearch = task.title
+        .toLowerCase()
+        .includes(search.toLowerCase());
 
       const matchesPage =
         active !== 'Today' || task.date === today();
@@ -88,15 +101,15 @@ function App() {
   }, [tasks, search, active]);
 
   const addTask = () => {
-    if (!title.trim()) return;
+    if (!title.trim() || duration < 5) return;
 
     const newTask: Task = {
       id: crypto.randomUUID(),
       title: title.trim(),
       notes: '',
       date: today(),
-      startTime: '16:00',
-      duration: 30,
+      startTime: '10:00',
+      duration,
       priority,
       status: 'todo',
       project,
@@ -105,6 +118,9 @@ function App() {
 
     setTasks(prev => [newTask, ...prev]);
     setTitle('');
+    setProject('Personal');
+    setPriority('medium');
+    setDuration(30);
     setShowForm(false);
   };
 
@@ -185,7 +201,10 @@ function App() {
             </p>
           </div>
 
-          <button className="primary-button" onClick={() => setShowForm(true)}>
+          <button
+            className="primary-button"
+            onClick={() => setShowForm(true)}
+          >
             <Plus size={17} /> Add task
           </button>
         </header>
@@ -214,7 +233,7 @@ function App() {
 
           <div className="stat-card">
             <CheckCircle2 />
-            <small>COMPLETED</small>
+            <small>COMPLETED TODAY</small>
             <strong>{completed}</strong>
           </div>
 
@@ -222,10 +241,58 @@ function App() {
             <Clock3 />
             <small>PLANNED FOCUS</small>
             <strong>
-              {(todayTasks.reduce((sum, task) =>
-                sum + task.duration, 0) / 60).toFixed(1)}h
+              {(todayTasks.reduce(
+                (sum, task) => sum + task.duration, 0
+              ) / 60).toFixed(1)}h
             </strong>
           </div>
+        </section>
+
+        <section className="task-section schedule-section">
+          <div className="section-header">
+            <div>
+              <span className="eyebrow">SMART DAILY PLAN · 10 AM — 3 AM</span>
+              <h2>Your suggested timeline</h2>
+            </div>
+            <span className="schedule-capacity">17h awake window</span>
+          </div>
+
+          {dailySchedule.scheduled.length === 0 ? (
+            <div className="empty-state">
+              Add pending tasks to generate your daily plan.
+            </div>
+          ) : dailySchedule.scheduled.map(task => (
+            <div className="schedule-row" key={task.id}>
+              <div className="schedule-time">
+                {task.scheduledStart}
+                <span>{task.scheduledEnd}</span>
+              </div>
+              <div className="schedule-line" />
+              <div className="schedule-task">
+                <strong>{task.title}</strong>
+                <small>{task.project} · {task.duration} min</small>
+              </div>
+              <span className={`priority ${task.priority}`}>
+                {task.priority}
+              </span>
+            </div>
+          ))}
+
+          {dailySchedule.overflow.length > 0 && (
+            <div className="overflow-notice">
+              <strong>Not scheduled ({dailySchedule.overflow.length})</strong>
+              {dailySchedule.overflow.map(task => (
+                <p key={task.id}>
+                  {task.title} · {task.duration} min
+                </p>
+              ))}
+            </div>
+          )}
+
+          <p className="schedule-note">
+            Priority-based suggested schedule with 15-minute breaks.
+            Your original saved task times are not changed.
+          </p>
         </section>
 
         <section className="task-section">
@@ -256,6 +323,7 @@ function App() {
               <button
                 className="check-button"
                 onClick={() => toggleTask(task.id)}
+                aria-label="Toggle task status"
               >
                 {task.status === 'done'
                   ? <CheckCircle2 />
@@ -278,6 +346,7 @@ function App() {
               <button
                 className="delete-button"
                 onClick={() => deleteTask(task.id)}
+                aria-label="Delete task"
               >
                 <Trash2 size={16} />
               </button>
@@ -288,7 +357,16 @@ function App() {
         {showForm && (
           <div className="modal-backdrop">
             <div className="task-modal">
-              <h2>Create a task</h2>
+              <div className="section-header">
+                <h2>Create a task</h2>
+                <button
+                  className="delete-button"
+                  onClick={() => setShowForm(false)}
+                  aria-label="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
 
               <input
                 autoFocus
@@ -317,9 +395,23 @@ function App() {
                 <option value="urgent">Urgent</option>
               </select>
 
+              <input
+                type="number"
+                min="5"
+                max="960"
+                step="5"
+                value={duration}
+                onChange={e => setDuration(Number(e.target.value))}
+                placeholder="Duration in minutes"
+              />
+
               <div className="modal-actions">
                 <button onClick={() => setShowForm(false)}>Cancel</button>
-                <button className="primary-button" onClick={addTask}>
+                <button
+                  className="primary-button"
+                  onClick={addTask}
+                  disabled={!title.trim() || duration < 5}
+                >
                   Save task
                 </button>
               </div>

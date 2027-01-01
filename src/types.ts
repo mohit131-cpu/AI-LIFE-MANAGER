@@ -9,6 +9,8 @@ export interface Task {
   notes: string;
   date: string;
   startTime: string;
+  dueTime?: string;
+  reminderMinutesBefore?: number;
   duration: number;
   priority: Priority;
   status: TaskStatus;

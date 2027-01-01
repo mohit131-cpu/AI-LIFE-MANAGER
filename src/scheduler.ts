@@ -3,7 +3,13 @@ import type { Task } from './types';
 
 export const DEFAULT_WAKE_TIME = '10:00';
 export const DEFAULT_SLEEP_TIME = '03:00';
-export const BREAK_MINUTES = 15;
+export const DEFAULT_BREAK_MINUTES = 15;
+
+export interface ScheduleSettings {
+  wakeTime: string;
+  sleepTime: string;
+  breakMinutes: number;
+}
 
 const toMinutes = (time: string) => {
   const [hours, minutes] = time.split(':').map(Number);
@@ -28,9 +34,19 @@ export interface ScheduledTask extends Task {
   overflow: boolean;
 }
 
-export function buildDailySchedule(tasks: Task[], date: string) {
-  const start = toMinutes(DEFAULT_WAKE_TIME);
-  const end = toMinutes(DEFAULT_SLEEP_TIME) + 1440;
+export function buildDailySchedule(
+  tasks: Task[],
+  date: string,
+  settings: ScheduleSettings = {
+    wakeTime: DEFAULT_WAKE_TIME,
+    sleepTime: DEFAULT_SLEEP_TIME,
+    breakMinutes: DEFAULT_BREAK_MINUTES
+  }
+) {
+  const start = toMinutes(settings.wakeTime);
+  let end = toMinutes(settings.sleepTime);
+
+  if (end <= start) end += 1440;
 
   const pending = tasks
     .filter(task => task.date === date && task.status !== 'done')
@@ -46,7 +62,9 @@ export function buildDailySchedule(tasks: Task[], date: string) {
 
   for (const task of pending) {
     const duration = Math.max(5, Math.round(task.duration || 30));
-    const breakBefore = scheduled.length > 0 ? BREAK_MINUTES : 0;
+    const breakBefore = scheduled.length > 0
+      ? Math.max(0, settings.breakMinutes)
+      : 0;
 
     if (cursor + breakBefore + duration > end) {
       overflow.push(task);
@@ -55,17 +73,14 @@ export function buildDailySchedule(tasks: Task[], date: string) {
 
     cursor += breakBefore;
 
-    const taskStart = cursor;
-    const taskEnd = cursor + duration;
-
     scheduled.push({
       ...task,
-      scheduledStart: toClock(taskStart),
-      scheduledEnd: toClock(taskEnd),
+      scheduledStart: toClock(cursor),
+      scheduledEnd: toClock(cursor + duration),
       overflow: false
     });
 
-    cursor = taskEnd;
+    cursor += duration;
   }
 
   return {

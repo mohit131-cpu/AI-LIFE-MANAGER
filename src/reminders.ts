@@ -8,7 +8,7 @@ export interface ReminderDecision {
 
 export function getReminderDecision(task: Task, currentDate: string, currentMinutes: number): ReminderDecision | null {
   if (!task.dueTime || task.date !== currentDate || task.status === 'done') return null;
-  const match = /^(\\d{2}):(\\d{2})$/.exec(task.dueTime);
+  const match = /^(\d{2}):(\d{2})$/.exec(task.dueTime);
   if (!match) return null;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);

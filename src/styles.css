@@ -937,3 +937,11 @@ select:focus-visible {
 @media(max-width:560px) {
   .schedule-alert-row { align-items:flex-start; flex-direction:column; }
 }
+
+
+/* CALENDAR DRAG AND DROP */
+.calendar-day.drop-ready,.week-day-card.drop-ready { outline:1px dashed #1687ff; outline-offset:1px; }
+.calendar-day:has(.calendar-task-chip),.week-day-card:has(.calendar-task-chip) { cursor:default; }
+.calendar-task-chip { display:block; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:3px 5px; border-radius:5px; background:#17365a; color:#d8eaff; font-size:9px; text-align:left; cursor:grab; }
+.calendar-task-chip:active { cursor:grabbing; opacity:.65; }
+.calendar-day { gap:4px; }

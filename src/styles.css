@@ -1022,3 +1022,12 @@ select:focus-visible {
 .analytics-bar-track span{display:block;width:100%;min-height:2px;border-radius:7px 7px 0 0;background:linear-gradient(0deg,#0879e8,#5bb5ff)}
 .analytics-day small{font-size:10px}
 @media(max-width:560px){.analytics-trend{gap:5px}.analytics-day small{font-size:8px}}
+
+
+/* Automated daily routine reminders */
+.automation-preference-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid #263447}
+.automation-preference-row label{display:flex;align-items:center;gap:9px;color:#b8c6d8;font-size:12px}
+.automation-preference-row label input{accent-color:#1687ff;width:16px;height:16px}
+.automation-preference-row>input{width:112px;height:38px;padding:8px 10px;color:#edf4ff;background:#0a111b;border:1px solid #2b3c52;border-radius:8px;color-scheme:dark}
+.automation-settings>small{display:block;color:#71829a;font-size:10px;line-height:1.6;margin-top:10px}
+@media(max-width:420px){.automation-preference-row{align-items:flex-start;flex-direction:column}.automation-preference-row>input{width:100%}}

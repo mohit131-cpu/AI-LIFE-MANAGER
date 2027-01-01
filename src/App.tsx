@@ -137,6 +137,8 @@ function App() {
   const [projectStatus, setProjectStatus] = useState<Project['status']>('active');
 
   const [active, setActive] = useState('Overview');
+  const [calendarDate, setCalendarDate] = useState(today());
+  const [calendarView, setCalendarView] = useState<'month' | 'week'>('month');
   const [search, setSearch] = useState('');
   const [title, setTitle] = useState('');
   const [taskDate, setTaskDate] = useState(today());
@@ -378,6 +380,34 @@ function App() {
   const weeklyMinutes = weeklyTasks.filter(task => task.status === 'done').reduce((sum, task) => sum + task.duration, 0);
   const completionRate = weeklyTasks.length ? Math.round(weeklyCompleted / weeklyTasks.length * 100) : 0;
 
+  const selectedCalendarDate = new Date(calendarDate + 'T12:00:00');
+  const monthStart = new Date(selectedCalendarDate.getFullYear(), selectedCalendarDate.getMonth(), 1);
+  const calendarGridStart = new Date(monthStart);
+  calendarGridStart.setDate(monthStart.getDate() - ((monthStart.getDay() + 6) % 7));
+  const calendarDays = Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(calendarGridStart);
+    date.setDate(calendarGridStart.getDate() + index);
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0')
+    ].join('-');
+  });
+  const weekStartDate = new Date(selectedCalendarDate);
+  weekStartDate.setDate(selectedCalendarDate.getDate() - ((selectedCalendarDate.getDay() + 6) % 7));
+  const weekDays = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekStartDate);
+    date.setDate(weekStartDate.getDate() + index);
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0')
+    ].join('-');
+  });
+  const dateTasks = tasks.filter(task => task.date === calendarDate);
+  const overdueTasks = tasks.filter(task => task.date < today() && task.status !== 'done');
+  const formatCalendarDate = (value: string) => new Date(value + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+
   const openProjectForm = (item?: Project) => {
     setEditingProjectId(item?.id ?? null);
     setProjectName(item?.name ?? '');
@@ -433,6 +463,7 @@ function App() {
   const navItems = [
     { name: 'Overview', icon: LayoutDashboard },
     { name: 'Today', icon: CalendarDays },
+    { name: 'Calendar', icon: CalendarDays },
     { name: 'Projects', icon: FolderKanban },
     { name: 'Insights', icon: Activity },
     { name: 'Goals', icon: Target },
@@ -502,7 +533,100 @@ function App() {
           )}
         </header>
 
-        {active === 'Goals' ? (
+        {active === 'Calendar' ? (
+          <section className="calendar-page">
+            <div className="projects-toolbar">
+              <div>
+                <span className="eyebrow">PLAN YOUR TIME</span>
+                <h2>Calendar</h2>
+                <p>Monthly overview, weekly planning and date-wise tasks.</p>
+              </div>
+              <button className="primary-button" onClick={() => { setTaskDate(calendarDate); setEditingTaskId(null); setTitle(''); setTaskNotes(''); setRecurrence('none'); setRepeatEvery(1); setShowForm(true); }}>
+                <Plus size={17} /> Add task
+              </button>
+            </div>
+
+            <div className="calendar-toolbar">
+              <div className="calendar-navigation">
+                <button className="secondary-button" onClick={() => {
+                  const d = new Date(calendarDate + 'T12:00:00');
+                  if (calendarView === 'month') d.setMonth(d.getMonth() - 1);
+                  else d.setDate(d.getDate() - 7);
+                  setCalendarDate([d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'));
+                }}>‹</button>
+                <strong>{selectedCalendarDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</strong>
+                <button className="secondary-button" onClick={() => {
+                  const d = new Date(calendarDate + 'T12:00:00');
+                  if (calendarView === 'month') d.setMonth(d.getMonth() + 1);
+                  else d.setDate(d.getDate() + 7);
+                  setCalendarDate([d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'));
+                }}>›</button>
+                <button className="secondary-button" onClick={() => setCalendarDate(today())}>Today</button>
+              </div>
+              <div className="calendar-view-switch">
+                <button className={calendarView === 'month' ? 'active' : ''} onClick={() => setCalendarView('month')}>Month</button>
+                <button className={calendarView === 'week' ? 'active' : ''} onClick={() => setCalendarView('week')}>Week</button>
+              </div>
+            </div>
+
+            {calendarView === 'month' ? (
+              <div className="calendar-grid">
+                {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day => <div className="calendar-weekday" key={day}>{day}</div>)}
+                {calendarDays.map(day => {
+                  const count = tasks.filter(task => task.date === day).length;
+                  const done = tasks.filter(task => task.date === day && task.status === 'done').length;
+                  const inMonth = day.slice(0,7) === calendarDate.slice(0,7);
+                  return (
+                    <button key={day} className={`calendar-day ${inMonth ? '' : 'outside-month'} ${day === calendarDate ? 'selected' : ''} ${day === today() ? 'is-today' : ''}`} onClick={() => setCalendarDate(day)}>
+                      <span>{Number(day.slice(8,10))}</span>
+                      {count > 0 && <small>{done}/{count} tasks</small>}
+                      {count > 0 && <i />}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="week-calendar">
+                {weekDays.map(day => {
+                  const dayTasks = tasks.filter(task => task.date === day);
+                  return (
+                    <button key={day} className={`week-day-card ${day === calendarDate ? 'selected' : ''} ${day === today() ? 'is-today' : ''}`} onClick={() => setCalendarDate(day)}>
+                      <small>{new Date(day + 'T12:00:00').toLocaleDateString('en-IN', { weekday: 'short' })}</small>
+                      <strong>{Number(day.slice(8,10))}</strong>
+                      <span>{dayTasks.length} tasks</span>
+                      <span>{dayTasks.filter(task => task.status === 'done').length} done</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <section className="task-section calendar-date-tasks">
+              <div className="section-header">
+                <div><span className="eyebrow">SELECTED DATE</span><h2>{formatCalendarDate(calendarDate)} · {dateTasks.length} tasks</h2></div>
+                <button className="secondary-button" onClick={() => setActive('Today')}>Open task board</button>
+              </div>
+              {dateTasks.length === 0 ? <div className="empty-state">No tasks scheduled for this date.</div> : dateTasks.map(task => (
+                <div className="task-row" key={task.id}>
+                  <button className="check-button" onClick={() => toggleTask(task.id)} aria-label="Toggle task">{task.status === 'done' ? <CheckCircle2 /> : <Circle />}</button>
+                  <div className="task-info"><strong className={task.status === 'done' ? 'done' : ''}>{task.title}</strong><small>{task.project} · {task.duration} min {task.recurrence && task.recurrence !== 'none' ? '· Repeats ' + task.recurrence : ''}</small></div>
+                  <span className={`priority ${task.priority}`}>{task.priority}</span>
+                  <button className="delete-button" onClick={() => openTaskEditor(task)} aria-label="Edit task"><Pencil size={15} /></button>
+                </div>
+              ))}
+            </section>
+
+            <section className="task-section">
+              <div className="section-header"><div><span className="eyebrow">NEEDS ATTENTION</span><h2>Overdue tasks · {overdueTasks.length}</h2></div></div>
+              {overdueTasks.length === 0 ? <div className="empty-state">You're all caught up. No overdue tasks.</div> : overdueTasks.slice(0, 20).map(task => (
+                <div className="task-row" key={task.id}>
+                  <div className="task-info"><strong>{task.title}</strong><small>{formatCalendarDate(task.date)} · {task.project}</small></div>
+                  <button className="secondary-button" onClick={() => { setCalendarDate(today()); setTaskDate(today()); openTaskEditor(task); }}>Reschedule</button>
+                </div>
+              ))}
+            </section>
+          </section>
+        ) : active === 'Goals' ? (
           <section className="goals-page">
             <div className="projects-toolbar">
               <div>

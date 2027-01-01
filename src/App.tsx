@@ -139,6 +139,7 @@ function App() {
   const [active, setActive] = useState('Overview');
   const [search, setSearch] = useState('');
   const [title, setTitle] = useState('');
+  const [taskDate, setTaskDate] = useState(today());
   const [project, setProject] = useState('Personal');
   const [priority, setPriority] = useState<Priority>('medium');
   const [duration, setDuration] = useState(30);
@@ -191,7 +192,7 @@ function App() {
       id: crypto.randomUUID(),
       title: title.trim(),
       notes: '',
-      date: today(),
+      date: taskDate,
       startTime: settings.wakeTime,
       duration,
       priority,
@@ -202,6 +203,7 @@ function App() {
 
     setTasks(prev => [newTask, ...prev]);
     setTitle('');
+    setTaskDate(today());
     setProject('Personal');
     setPriority('medium');
     setDuration(30);
@@ -220,7 +222,40 @@ function App() {
   };
 
   const deleteTask = (id: string) => {
-    setTasks(prev => prev.filter(task => task.id !== id));
+    if (window.confirm('Delete this task?')) setTasks(prev => prev.filter(task => task.id !== id));
+  };
+
+  const exportBackup = () => {
+    const backup = { app: 'LifeOS', version: 1, exportedAt: new Date().toISOString(), tasks, projects, goals, settings };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `lifeos-backup-${today()}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importBackup = async (file?: File) => {
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || parsed.app !== 'LifeOS' || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.projects)) {
+        throw new Error('This is not a valid LifeOS backup.');
+      }
+      if (!window.confirm('Import this backup and replace the current data on this device?')) return;
+      setTasks(parsed.tasks);
+      setProjects(parsed.projects);
+      setGoals(Array.isArray(parsed.goals) ? parsed.goals : []);
+      if (parsed.settings && typeof parsed.settings === 'object') setSettings({
+        wakeTime: parsed.settings.wakeTime || defaultSettings.wakeTime,
+        sleepTime: parsed.settings.sleepTime || defaultSettings.sleepTime,
+        breakMinutes: Math.min(120, Math.max(0, Number(parsed.settings.breakMinutes) || 0))
+      });
+      window.alert('LifeOS backup restored successfully.');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Could not read this backup.');
+    }
   };
 
   const saveGoal = () => {
@@ -634,9 +669,17 @@ function App() {
               <span>Settings save automatically on this device.</span>
             </div>
 
+            <div className="backup-tools">
+              <div><strong>Data backup</strong><p>Export or restore your tasks, projects, goals and settings.</p></div>
+              <button className="secondary-button" onClick={exportBackup}>Export backup</button>
+              <label className="secondary-button import-backup-button">Import backup
+                <input type="file" accept="application/json,.json" onChange={e => { void importBackup(e.target.files?.[0]); e.currentTarget.value = ''; }} />
+              </label>
+            </div>
+
             <button
               className="secondary-button"
-              onClick={() => setSettings(defaultSettings)}
+              onClick={() => setSettings(defaultSettings)
             >
               Reset to default
             </button>
@@ -820,6 +863,9 @@ function App() {
                 value={title}
                 onChange={e => setTitle(e.target.value)}
               />
+
+              <label className="project-form-label">Task date</label>
+              <input type="date" value={taskDate} onChange={e => setTaskDate(e.target.value)} />
 
               <select
                 value={project}

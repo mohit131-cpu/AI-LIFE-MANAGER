@@ -21,8 +21,11 @@ const defaultProjects: Project[] = [
 ];
 
 function readJson<T>(storage: Pick<Storage, 'getItem'>, key: string, fallback: T): T {
-  try { const raw = storage.getItem(key); return raw ? JSON.parse(raw) as T : fallback; }
-  catch { return fallback; }
+  // Missing legacy keys are normal; present-but-unreadable data must stop migration.
+  const raw = storage.getItem(key);
+  if (raw === null) return fallback;
+  try { return JSON.parse(raw) as T; }
+  catch { throw new Error(`Legacy LifeOS data for "${key}" is invalid JSON. Original data was left untouched.`); }
 }
 
 export function readLegacyLifeOSData(storage: Pick<Storage, 'getItem'>, defaults: LifeOSData): LifeOSData {

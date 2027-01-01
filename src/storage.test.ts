@@ -35,6 +35,10 @@ describe('readLegacyLifeOSData', () => {
     expect(result.projects.length).toBe(2);
     expect(result.goals).toEqual([]);
   });
+  it('recovers from null settings without crashing', () => {
+    const result = readLegacyLifeOSData(memoryStorage({ 'lifeos-settings': 'null' }), defaults);
+    expect(result.settings).toEqual(defaults.settings);
+  });
   it('clamps invalid break duration to supported range', () => {
     const result = readLegacyLifeOSData(memoryStorage({ 'lifeos-settings': JSON.stringify({ breakMinutes: 999 }) }), defaults);
     expect(result.settings.breakMinutes).toBe(120);

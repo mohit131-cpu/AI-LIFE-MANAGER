@@ -35,7 +35,8 @@ export function parseLifeOSBackup(raw: string): LifeOSBackup {
     if (!item || typeof item !== 'object') return false;
     const task = item as Record<string, unknown>;
     return typeof task.id === 'string' && typeof task.title === 'string' &&
-      typeof task.date === 'string' && typeof task.startTime === 'string' &&
+      typeof task.notes === 'string' && typeof task.date === 'string' && typeof task.startTime === 'string' &&
+      typeof task.project === 'string' && typeof task.createdAt === 'number' && Number.isFinite(task.createdAt) &&
       typeof task.duration === 'number' && Number.isFinite(task.duration) &&
       typeof task.status === 'string' && ['todo', 'doing', 'done'].includes(task.status) &&
       typeof task.priority === 'string' && ['low', 'medium', 'high', 'urgent'].includes(task.priority);

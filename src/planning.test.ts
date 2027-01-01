@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDailyPlan } from './planning';
+import { buildDailyPlan, buildWeeklyPlanSummary } from './planning';
 import type { Task } from './types';
 
 const task = (overrides: Partial<Task> = {}): Task => ({
@@ -31,5 +31,18 @@ describe('buildDailyPlan', () => {
   it('calculates workload utilization', () => {
     const plan = buildDailyPlan([task({ duration: 120 })], '2099-05-20', { wakeTime: '10:00', sleepTime: '14:00', breakMinutes: 0 });
     expect(plan.utilization).toBe(50);
+  });
+});
+
+describe('buildWeeklyPlanSummary', () => {
+  it('summarises pending workload across the next seven days', () => {
+    const summary = buildWeeklyPlanSummary([
+      task({ id: 'today', date: '2099-05-20', duration: 60 }),
+      task({ id: 'tomorrow', date: '2099-05-21', duration: 120 }),
+      task({ id: 'done', date: '2099-05-21', duration: 90, status: 'done' })
+    ], '2099-05-20');
+    expect(summary.totalPending).toBe(2);
+    expect(summary.totalMinutes).toBe(180);
+    expect(summary.busiestDate).toBe('2099-05-21');
   });
 });

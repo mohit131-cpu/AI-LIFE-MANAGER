@@ -19,7 +19,7 @@ declare global {
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const FILE_NAME = 'lifeos-sync.json';
 let accessToken = '';
-let tokenClient: ReturnType<NonNullable<NonNullable<Window['google']>['accounts']>['oauth2']>['initTokenClient'] extends (...args: never[]) => infer R ? R : never;
+let tokenClient: { requestAccessToken(options?: { prompt?: string }): void } | null = null;
 
 function loadGoogleIdentity(): Promise<void> {
   if (window.google?.accounts?.oauth2) return Promise.resolve();

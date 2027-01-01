@@ -7,9 +7,20 @@ import {
 } from 'lucide-react';
 
 import type { Task, Priority } from './types';
-import { buildDailySchedule } from './scheduler';
+import {
+  buildDailySchedule,
+  DEFAULT_WAKE_TIME,
+  DEFAULT_SLEEP_TIME,
+  DEFAULT_BREAK_MINUTES
+} from './scheduler';
 
 const today = () => new Date().toLocaleDateString('en-CA');
+
+const defaultSettings = {
+  wakeTime: DEFAULT_WAKE_TIME,
+  sleepTime: DEFAULT_SLEEP_TIME,
+  breakMinutes: DEFAULT_BREAK_MINUTES
+};
 
 const initialTasks: Task[] = [
   {
@@ -60,6 +71,25 @@ function App() {
     }
   });
 
+  const [settings, setSettings] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lifeos-settings');
+      if (!saved) return defaultSettings;
+
+      const parsed = JSON.parse(saved);
+
+      return {
+        wakeTime: parsed.wakeTime || defaultSettings.wakeTime,
+        sleepTime: parsed.sleepTime || defaultSettings.sleepTime,
+        breakMinutes: Number.isFinite(Number(parsed.breakMinutes))
+          ? Math.min(120, Math.max(0, Number(parsed.breakMinutes)))
+          : defaultSettings.breakMinutes
+      };
+    } catch {
+      return defaultSettings;
+    }
+  });
+
   const [active, setActive] = useState('Overview');
   const [search, setSearch] = useState('');
   const [title, setTitle] = useState('');
@@ -72,6 +102,10 @@ function App() {
     localStorage.setItem('lifeos-tasks', JSON.stringify(tasks));
   }, [tasks]);
 
+  useEffect(() => {
+    localStorage.setItem('lifeos-settings', JSON.stringify(settings));
+  }, [settings]);
+
   const todayTasks = tasks.filter(task => task.date === today());
 
   const completed = todayTasks.filter(
@@ -83,8 +117,8 @@ function App() {
     : 0;
 
   const dailySchedule = useMemo(
-    () => buildDailySchedule(tasks, today()),
-    [tasks]
+    () => buildDailySchedule(tasks, today(), settings),
+    [tasks, settings]
   );
 
   const filteredTasks = useMemo(() => {
@@ -108,7 +142,7 @@ function App() {
       title: title.trim(),
       notes: '',
       date: today(),
-      startTime: '10:00',
+      startTime: settings.wakeTime,
       duration,
       priority,
       status: 'todo',
@@ -201,158 +235,250 @@ function App() {
             </p>
           </div>
 
-          <button
-            className="primary-button"
-            onClick={() => setShowForm(true)}
-          >
-            <Plus size={17} /> Add task
-          </button>
+          {active !== 'Settings' && (
+            <button
+              className="primary-button"
+              onClick={() => setShowForm(true)}
+            >
+              <Plus size={17} /> Add task
+            </button>
+          )}
         </header>
 
-        <section className="hero">
-          <div>
-            <span className="hero-label">
-              <Sparkles size={15} /> YOUR DAY, IN CONTROL
-            </span>
-            <h2>Focus on what<br />moves life forward.</h2>
-            <p>Capture it. Prioritise it. Get it done.</p>
-          </div>
-
-          <div className="progress-circle">
-            <strong>{progress}%</strong>
-            <span>COMPLETION</span>
-          </div>
-        </section>
-
-        <section className="stats-grid">
-          <div className="stat-card">
-            <CalendarDays />
-            <small>TODAY'S TASKS</small>
-            <strong>{todayTasks.length}</strong>
-          </div>
-
-          <div className="stat-card">
-            <CheckCircle2 />
-            <small>COMPLETED TODAY</small>
-            <strong>{completed}</strong>
-          </div>
-
-          <div className="stat-card">
-            <Clock3 />
-            <small>PLANNED FOCUS</small>
-            <strong>
-              {(todayTasks.reduce(
-                (sum, task) => sum + task.duration, 0
-              ) / 60).toFixed(1)}h
-            </strong>
-          </div>
-        </section>
-
-        <section className="task-section schedule-section">
-          <div className="section-header">
-            <div>
-              <span className="eyebrow">SMART DAILY PLAN · 10 AM — 3 AM</span>
-              <h2>Your suggested timeline</h2>
-            </div>
-            <span className="schedule-capacity">17h awake window</span>
-          </div>
-
-          {dailySchedule.scheduled.length === 0 ? (
-            <div className="empty-state">
-              Add pending tasks to generate your daily plan.
-            </div>
-          ) : dailySchedule.scheduled.map(task => (
-            <div className="schedule-row" key={task.id}>
-              <div className="schedule-time">
-                {task.scheduledStart}
-                <span>{task.scheduledEnd}</span>
+        {active === 'Settings' ? (
+          <section className="task-section settings-section">
+            <div className="section-header">
+              <div>
+                <span className="eyebrow">PERSONAL PREFERENCES</span>
+                <h2>Your daily routine</h2>
               </div>
-              <div className="schedule-line" />
-              <div className="schedule-task">
-                <strong>{task.title}</strong>
-                <small>{task.project} · {task.duration} min</small>
-              </div>
-              <span className={`priority ${task.priority}`}>
-                {task.priority}
-              </span>
+              <Settings size={22} />
             </div>
-          ))}
 
-          {dailySchedule.overflow.length > 0 && (
-            <div className="overflow-notice">
-              <strong>Not scheduled ({dailySchedule.overflow.length})</strong>
-              {dailySchedule.overflow.map(task => (
-                <p key={task.id}>
-                  {task.title} · {task.duration} min
-                </p>
+            <p className="schedule-note">
+              Set your normal sleep and wake-up routine.
+              Your suggested daily schedule will use these settings.
+            </p>
+
+            <div className="settings-grid">
+              <label>
+                <span>Wake-up time</span>
+                <input
+                  type="time"
+                  value={settings.wakeTime}
+                  onChange={e => setSettings(prev => ({
+                    ...prev,
+                    wakeTime: e.target.value
+                  }))}
+                />
+              </label>
+
+              <label>
+                <span>Sleep time</span>
+                <input
+                  type="time"
+                  value={settings.sleepTime}
+                  onChange={e => setSettings(prev => ({
+                    ...prev,
+                    sleepTime: e.target.value
+                  }))}
+                />
+              </label>
+
+              <label>
+                <span>Break between tasks (minutes)</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="120"
+                  value={settings.breakMinutes}
+                  onChange={e => setSettings(prev => ({
+                    ...prev,
+                    breakMinutes: Math.min(
+                      120,
+                      Math.max(0, Number(e.target.value))
+                    )
+                  }))}
+                />
+              </label>
+            </div>
+
+            <div className="settings-summary">
+              <strong>Your routine</strong>
+              <p>
+                Wake up: {settings.wakeTime} · Sleep: {settings.sleepTime}
+              </p>
+              <p>
+                Break between scheduled tasks: {settings.breakMinutes} minutes
+              </p>
+              <span>Settings save automatically on this device.</span>
+            </div>
+
+            <button
+              className="secondary-button"
+              onClick={() => setSettings(defaultSettings)}
+            >
+              Reset to default
+            </button>
+          </section>
+        ) : (
+          <>
+            {active === 'Overview' && (
+              <>
+                <section className="hero">
+                  <div>
+                    <span className="hero-label">
+                      <Sparkles size={15} /> YOUR DAY, IN CONTROL
+                    </span>
+                    <h2>Focus on what<br />moves life forward.</h2>
+                    <p>Capture it. Prioritise it. Get it done.</p>
+                  </div>
+
+                  <div className="progress-circle">
+                    <strong>{progress}%</strong>
+                    <span>COMPLETION</span>
+                  </div>
+                </section>
+
+                <section className="stats-grid">
+                  <div className="stat-card">
+                    <CalendarDays />
+                    <small>TODAY'S TASKS</small>
+                    <strong>{todayTasks.length}</strong>
+                  </div>
+
+                  <div className="stat-card">
+                    <CheckCircle2 />
+                    <small>COMPLETED TODAY</small>
+                    <strong>{completed}</strong>
+                  </div>
+
+                  <div className="stat-card">
+                    <Clock3 />
+                    <small>PLANNED FOCUS</small>
+                    <strong>
+                      {(todayTasks.reduce(
+                        (sum, task) => sum + task.duration, 0
+                      ) / 60).toFixed(1)}h
+                    </strong>
+                  </div>
+                </section>
+              </>
+            )}
+
+            <section className="task-section schedule-section">
+              <div className="section-header">
+                <div>
+                  <span className="eyebrow">
+                    SMART DAILY PLAN · {settings.wakeTime} — {settings.sleepTime}
+                  </span>
+                  <h2>Your suggested timeline</h2>
+                </div>
+                <span className="schedule-capacity">
+                  {Math.round(dailySchedule.availableMinutes / 60)}h available
+                </span>
+              </div>
+
+              {dailySchedule.scheduled.length === 0 ? (
+                <div className="empty-state">
+                  Add pending tasks to generate your daily plan.
+                </div>
+              ) : dailySchedule.scheduled.map(task => (
+                <div className="schedule-row" key={task.id}>
+                  <div className="schedule-time">
+                    {task.scheduledStart}
+                    <span>{task.scheduledEnd}</span>
+                  </div>
+                  <div className="schedule-line" />
+                  <div className="schedule-task">
+                    <strong>{task.title}</strong>
+                    <small>{task.project} · {task.duration} min</small>
+                  </div>
+                  <span className={`priority ${task.priority}`}>
+                    {task.priority}
+                  </span>
+                </div>
               ))}
-            </div>
-          )}
 
-          <p className="schedule-note">
-            Priority-based suggested schedule with 15-minute breaks.
-            Your original saved task times are not changed.
-          </p>
-        </section>
+              {dailySchedule.overflow.length > 0 && (
+                <div className="overflow-notice">
+                  <strong>Not scheduled ({dailySchedule.overflow.length})</strong>
+                  {dailySchedule.overflow.map(task => (
+                    <p key={task.id}>
+                      {task.title} · {task.duration} min
+                    </p>
+                  ))}
+                </div>
+              )}
 
-        <section className="task-section">
-          <div className="section-header">
-            <div>
-              <span className="eyebrow">EXECUTION BOARD</span>
-              <h2>Tasks that matter</h2>
-            </div>
+              <p className="schedule-note">
+                Priority-based suggested schedule with {settings.breakMinutes}-minute breaks.
+                Your original saved task times are not changed.
+              </p>
+            </section>
 
-            <div className="search-box">
-              <Search size={16} />
-              <input
-                placeholder="Search tasks..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-              />
-            </div>
-          </div>
+            <section className="task-section">
+              <div className="section-header">
+                <div>
+                  <span className="eyebrow">EXECUTION BOARD</span>
+                  <h2>
+                    {active === 'Today' ? "Today's tasks" : 'Tasks that matter'}
+                  </h2>
+                </div>
 
-          {filteredTasks.length === 0 && (
-            <div className="empty-state">
-              No tasks found. Add your first task!
-            </div>
-          )}
-
-          {filteredTasks.map(task => (
-            <div className="task-row" key={task.id}>
-              <button
-                className="check-button"
-                onClick={() => toggleTask(task.id)}
-                aria-label="Toggle task status"
-              >
-                {task.status === 'done'
-                  ? <CheckCircle2 />
-                  : <Circle />}
-              </button>
-
-              <div className="task-info">
-                <strong className={task.status === 'done' ? 'done' : ''}>
-                  {task.title}
-                </strong>
-                <small>
-                  {task.project} · {task.startTime} · {task.duration} min
-                </small>
+                <div className="search-box">
+                  <Search size={16} />
+                  <input
+                    placeholder="Search tasks..."
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                  />
+                </div>
               </div>
 
-              <span className={`priority ${task.priority}`}>
-                {task.priority}
-              </span>
+              {filteredTasks.length === 0 && (
+                <div className="empty-state">
+                  No tasks found. Add your first task!
+                </div>
+              )}
 
-              <button
-                className="delete-button"
-                onClick={() => deleteTask(task.id)}
-                aria-label="Delete task"
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          ))}
-        </section>
+              {filteredTasks.map(task => (
+                <div className="task-row" key={task.id}>
+                  <button
+                    className="check-button"
+                    onClick={() => toggleTask(task.id)}
+                    aria-label="Toggle task status"
+                  >
+                    {task.status === 'done'
+                      ? <CheckCircle2 />
+                      : <Circle />}
+                  </button>
+
+                  <div className="task-info">
+                    <strong className={task.status === 'done' ? 'done' : ''}>
+                      {task.title}
+                    </strong>
+                    <small>
+                      {task.project} · {task.startTime} · {task.duration} min
+                    </small>
+                  </div>
+
+                  <span className={`priority ${task.priority}`}>
+                    {task.priority}
+                  </span>
+
+                  <button
+                    className="delete-button"
+                    onClick={() => deleteTask(task.id)}
+                    aria-label="Delete task"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+            </section>
+          </>
+        )}
 
         {showForm && (
           <div className="modal-backdrop">

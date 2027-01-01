@@ -39,8 +39,6 @@ export function readLegacyLifeOSData(storage: Pick<Storage, 'getItem'>, defaults
     settings: {
       wakeTime: typeof settings.wakeTime === 'string' ? settings.wakeTime : defaults.settings.wakeTime,
       sleepTime: typeof settings.sleepTime === 'string' ? settings.sleepTime : defaults.settings.sleepTime,
-      language: defaults.settings.language,
-      dailyWorkHours: defaults.settings.dailyWorkHours,
       breakMinutes: Number.isFinite(Number(settings.breakMinutes))
         ? Math.min(120, Math.max(0, Number(settings.breakMinutes))) : defaults.settings.breakMinutes
     }

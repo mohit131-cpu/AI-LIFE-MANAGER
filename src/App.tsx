@@ -10,6 +10,7 @@ import type { Task, Priority, Project } from './types';
 import { carryForwardOverdueTasks, toggleTaskWithRecurrence } from './taskLifecycle';
 import { getReminderDecision } from './reminders';
 import { parseLifeOSBackup } from './backup';
+import { loadOrMigrateLifeOSData, writeLifeOSData } from './storage';
 import {
   buildDailySchedule,
   DEFAULT_WAKE_TIME,
@@ -77,6 +78,8 @@ const initialTasks: Task[] = [
 ];
 
 function App() {
+  const [storageReady, setStorageReady] = useState(false);
+  const [storageError, setStorageError] = useState('');
   const [tasks, setTasks] = useState<Task[]>(() => {
     try {
       const saved = localStorage.getItem('lifeos-tasks');
@@ -164,17 +167,46 @@ function App() {
   const [repeatEvery, setRepeatEvery] = useState(1);
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([1, 3, 5]);
 
+  // Hydrate from IndexedDB, migrating legacy localStorage data on first launch.
   useEffect(() => {
-    localStorage.setItem('lifeos-tasks', JSON.stringify(tasks));
-  }, [tasks]);
+    let active = true;
+    const defaults = { tasks: initialTasks, projects: [
+      { id: 'motion-klicks', name: 'Motion Klicks', description: 'Agency operations and client work', deadline: '', status: 'active' as const },
+      { id: 'personal', name: 'Personal', description: 'Personal tasks and life admin', deadline: '', status: 'active' as const }
+    ], goals: [], settings: defaultSettings };
+    loadOrMigrateLifeOSData(localStorage, defaults).then(({ data }) => {
+      if (!active) return;
+      setTasks(data.tasks);
+      setProjects(data.projects);
+      setGoals(data.goals);
+      setSettings(data.settings);
+      setStorageReady(true);
+    }).catch(error => {
+      console.error('LifeOS storage initialization failed:', error);
+      if (!active) return;
+      setStorageError('Local database could not be opened. Your existing browser data has been kept.');
+      setStorageReady(true);
+    });
+    return () => { active = false; };
+  }, []);
 
+  // Persist one consistent snapshot. Keep legacy keys as a recovery/export fallback.
   useEffect(() => {
-    localStorage.setItem('lifeos-settings', JSON.stringify(settings));
-  }, [settings]);
-
-  useEffect(() => {
-    localStorage.setItem('lifeos-projects', JSON.stringify(projects));
-  }, [projects]);
+    if (!storageReady) return;
+    const snapshot = { tasks, projects, goals, settings };
+    try {
+      localStorage.setItem('lifeos-tasks', JSON.stringify(tasks));
+      localStorage.setItem('lifeos-projects', JSON.stringify(projects));
+      localStorage.setItem('lifeos-goals', JSON.stringify(goals));
+      localStorage.setItem('lifeos-settings', JSON.stringify(settings));
+    } catch (error) {
+      console.error('Legacy recovery copy could not be updated:', error);
+    }
+    writeLifeOSData(snapshot).catch(error => {
+      console.error('LifeOS IndexedDB save failed:', error);
+      setStorageError('A database save failed. Your legacy browser backup is still retained.');
+    });
+  }, [storageReady, tasks, projects, goals, settings]);
 
   // Browser reminders are delivered while this app is open. Missed deadlines
   // are surfaced as overdue notifications when the app is reopened.
@@ -206,6 +238,7 @@ function App() {
   // Carry overdue one-off tasks forward once per local calendar day.
   // Use a per-task date check so rerenders and StrictMode cannot duplicate work.
   useEffect(() => {
+    if (!storageReady) return;
     const runDate = today();
     const markerKey = 'lifeos-last-overdue-carry-forward';
 
@@ -235,7 +268,7 @@ function App() {
     } catch (error) {
       console.error('Overdue carry-forward could not be completed:', error);
     }
-  }, []);
+  }, [storageReady]);
 
 
   const todayTasks = tasks.filter(task => task.date === today());

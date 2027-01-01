@@ -21,6 +21,9 @@ export interface Task {
   recurrenceDays?: number[];
   nextOccurrenceCreated?: boolean;
   fixedTime?: boolean;
+  actualStartedAt?: number;
+  actualFinishedAt?: number;
+  actualDurationMinutes?: number;
 }
 
 export interface Project {

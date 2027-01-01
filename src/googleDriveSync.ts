@@ -24,20 +24,32 @@ let tokenClient: { requestAccessToken(options?: { prompt?: string }): void } | n
 function loadGoogleIdentity(): Promise<void> {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
   return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>('script[data-lifeos-google-identity]');
-    if (existing) {
-      existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', () => reject(new Error('Google sign-in library could not load.')), { once: true });
-      return;
+    let script = document.querySelector<HTMLScriptElement>('script[data-lifeos-google-identity]');
+    if (!script) {
+      script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      script.dataset.lifeosGoogleIdentity = 'true';
+      document.head.appendChild(script);
     }
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    script.dataset.lifeosGoogleIdentity = 'true';
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Google sign-in library could not load.'));
-    document.head.appendChild(script);
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      window.clearInterval(checker);
+      window.clearTimeout(timeout);
+      if (error) reject(error);
+      else resolve();
+    };
+    const checker = window.setInterval(() => {
+      if (window.google?.accounts?.oauth2) finish();
+    }, 100);
+    const timeout = window.setTimeout(() => {
+      finish(new Error('Google sign-in is taking too long to load. Check the connection or allow accounts.google.com in this browser.'));
+    }, 15000);
+    script.addEventListener('error', () => finish(new Error('Google sign-in library could not load.')), { once: true });
+    if (window.google?.accounts?.oauth2) finish();
   });
 }
 
@@ -46,21 +58,43 @@ export async function connectGoogleDrive(clientId: string, silent = false): Prom
   await loadGoogleIdentity();
   const oauth = window.google?.accounts?.oauth2;
   if (!oauth) throw new Error('Google authorization is unavailable in this browser.');
-  await new Promise<void>((resolve, reject) => {
+
+  const requestToken = (prompt: string): Promise<void> => new Promise((resolve, reject) => {
+    let settled = false;
+    const timeout = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('Google sign-in did not respond. Allow pop-ups for this site, then try Connect Drive again.'));
+    }, 30000);
     tokenClient = oauth.initTokenClient({
       client_id: clientId,
       scope: SCOPE,
       callback: response => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
         if (response.error || !response.access_token) {
-          reject(new Error(response.error || 'Google Drive authorization was not completed.'));
+          const error = new Error(response.error || 'Google Drive authorization was not completed.');
+          (error as Error & { code?: string }).code = response.error;
+          reject(error);
           return;
         }
         accessToken = response.access_token;
         resolve();
       }
     });
-    tokenClient.requestAccessToken(silent ? { prompt: '' } : { prompt: 'consent' });
+    tokenClient.requestAccessToken({ prompt });
   });
+
+  // First try the already signed-in Google account without showing a login screen.
+  // Only ask the user to choose an account if Google requires an interactive step.
+  try {
+    await requestToken('');
+  } catch (error) {
+    const code = error instanceof Error ? (error as Error & { code?: string }).code : '';
+    if (code !== 'interaction_required' && code !== 'login_required' && code !== 'consent_required') throw error;
+    await requestToken('select_account');
+  }
 }
 
 export function disconnectGoogleDrive(): void {

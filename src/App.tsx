@@ -1020,19 +1020,45 @@ function App() {
                 </div>
               ))}
 
-              {dailySchedule.overflow.length > 0 && (
-                <div className="overflow-notice">
-                  <strong>Not scheduled ({dailySchedule.overflow.length})</strong>
-                  {dailySchedule.overflow.map(task => (
-                    <p key={task.id}>
-                      {task.title} · {task.duration} min
-                    </p>
+              {dailySchedule.conflicts.length > 0 && (
+                <div className="schedule-alert conflict-alert">
+                  <strong>Scheduling conflicts ({dailySchedule.conflicts.length})</strong>
+                  <p>These fixed-time tasks overlap, fall outside your working window, or are already in the past.</p>
+                  {dailySchedule.conflicts.map(task => (
+                    <div className="schedule-alert-row" key={task.id}>
+                      <span>{task.title} · {task.startTime} · {task.duration} min</span>
+                      <button className="secondary-button" onClick={() => openTaskEditor(task)}>Edit time</button>
+                    </div>
                   ))}
                 </div>
               )}
 
+              {dailySchedule.overflow.length > 0 && (
+                <div className="schedule-alert overflow-notice">
+                  <strong>Not scheduled ({dailySchedule.overflow.length})</strong>
+                  <p>These tasks do not fit in the remaining working window.</p>
+                  {dailySchedule.overflow.map(task => (
+                    <div className="schedule-alert-row" key={task.id}>
+                      <span>{task.title} · {task.duration} min</span>
+                      <button className="secondary-button" onClick={() => {
+                        const next = new Date();
+                        next.setDate(next.getDate() + 1);
+                        const nextDate = [next.getFullYear(), String(next.getMonth()+1).padStart(2,'0'), String(next.getDate()).padStart(2,'0')].join('-');
+                        setTasks(items => items.map(item => item.id === task.id ? { ...item, date: nextDate } : item));
+                      }}>Move to tomorrow</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {dailySchedule.invalidWindow && (
+                <div className="schedule-alert conflict-alert">
+                  Wake and sleep times are invalid or identical. Update them in Settings to enable scheduling.
+                </div>
+              )}
+
               <p className="schedule-note">
-                Priority-based suggested schedule with {settings.breakMinutes}-minute breaks.
+                Fixed-time commitments are reserved first; flexible tasks use remaining gaps with {settings.breakMinutes}-minute breaks.
                 Your original saved task times are not changed.
               </p>
             </section>

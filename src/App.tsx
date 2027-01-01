@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Clock3, FolderKanban, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import type { Task } from './types';
 import { loadOrMigrateLifeOSData, writeLifeOSData, type LifeOSData } from './storage';
+import { carryForwardOverdueTasks } from './taskLifecycle';
 
 const todayKey = (date = new Date()) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 const monthKey = (date = new Date()) => todayKey(date).slice(0, 7);
@@ -13,6 +14,8 @@ const emptyData: LifeOSData = { tasks: [], projects: [], goals: [], settings: { 
 function App() {
   const [data, setData] = useState<LifeOSData>(emptyData);
   const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const lastCarryForwardDate = useRef(todayKey());
   const [showForm, setShowForm] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
@@ -28,14 +31,46 @@ function App() {
   useEffect(() => {
     let active = true;
     loadOrMigrateLifeOSData(localStorage, emptyData).then(({ data: loaded }) => {
-      if (active) { setData({ ...emptyData, ...loaded }); setReady(true); }
-    }).catch(() => setReady(true));
+      if (!active) return;
+      const runDate = todayKey();
+      const safeLoaded = { ...emptyData, ...loaded };
+      const carriedTasks = carryForwardOverdueTasks(safeLoaded.tasks, runDate);
+      lastCarryForwardDate.current = runDate;
+      setData({ ...safeLoaded, tasks: carriedTasks });
+      setReady(true);
+    }).catch(() => {
+      // Do not mark storage ready after a failed read: empty defaults could overwrite recoverable data.
+      if (active) setLoadError(true);
+    });
     return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (ready) writeLifeOSData(data).catch(() => {});
+    if (ready) writeLifeOSData(data).catch(() => {
+      // Preserve in-memory data if a browser storage write fails.
+    });
   }, [data, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const carryForwardIfDateChanged = () => {
+      const runDate = todayKey();
+      if (runDate === lastCarryForwardDate.current) return;
+      lastCarryForwardDate.current = runDate;
+      setData(current => ({
+        ...current,
+        tasks: carryForwardOverdueTasks(current.tasks, runDate)
+      }));
+    };
+    const timer = window.setInterval(carryForwardIfDateChanged, 60_000);
+    window.addEventListener('focus', carryForwardIfDateChanged);
+    document.addEventListener('visibilitychange', carryForwardIfDateChanged);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', carryForwardIfDateChanged);
+      document.removeEventListener('visibilitychange', carryForwardIfDateChanged);
+    };
+  }, [ready]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -150,7 +185,7 @@ function App() {
       <div className="form-actions"><button className="secondary" onClick={() => { setShowForm(false); setEditingTaskId(null); }}>Cancel</button><button className="primary" disabled={!title.trim()} onClick={saveTask}>{editingTaskId ? 'Save changes' : 'Save task'}</button></div>
     </section>}
 
-    {!ready ? <div className="empty">Loading your saved work…</div> : <>
+    {loadError ? <div className="empty">LifeOS could not read saved data. Your records have not been replaced. Check browser storage availability, then reload this page. <button className="secondary" onClick={() => window.location.reload()}>Retry</button></div> : !ready ? <div className="empty">Loading your saved work…</div> : <>
       <section className="section">
         <div className="section-title"><div><div className="eyebrow">LIVE TRACKING</div><h2>In progress</h2></div><span className="count">{active.length} active</span></div>
         {active.length ? active.map(renderTask) : <div className="empty compact">Nothing running right now. Press Start when you begin a task.</div>}

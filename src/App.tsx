@@ -18,6 +18,7 @@ import { getDailyRoutineReminder, type AutomationPreferences } from './automatio
 import AITaskAssistant from './ai/AITaskAssistant';
 import { HttpSyncTransport, isLifeOSData } from './syncClient';
 import { createSyncSnapshot, syncLifeOS, type RemoteSnapshot } from './sync';
+import { getProactiveAutomationSignals } from './proactiveAutomation';
 import {
   buildDailySchedule,
   DEFAULT_WAKE_TIME,
@@ -261,6 +262,26 @@ function App() {
     return () => window.clearInterval(timer);
   }, [automationPreferences]);
 
+  // Proactive nudges are generated locally and deduplicated once per date.
+  useEffect(() => {
+    const notifySignals = () => {
+      if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
+      const date = today();
+      const signals = getProactiveAutomationSignals(tasks, goals, date);
+      signals.filter(signal => signal.kind !== 'focus').forEach(signal => {
+        const key = `lifeos-auto-signal-${signal.id}`;
+        if (localStorage.getItem(key)) return;
+        try {
+          new Notification(`LifeOS · ${signal.title}`, { body: signal.message, tag: key });
+          localStorage.setItem(key, 'sent');
+        } catch (error) { console.error('Proactive automation notification failed:', error); }
+      });
+    };
+    notifySignals();
+    const timer = window.setInterval(notifySignals, 60000);
+    return () => window.clearInterval(timer);
+  }, [tasks, goals]);
+
   // Browser reminders are delivered while this app is open. Missed deadlines
   // are surfaced as overdue notifications when the app is reopened.
   useEffect(() => {
@@ -329,6 +350,11 @@ function App() {
   const weeklyPlan = useMemo(
     () => buildWeeklyPlanSummary(tasks, today()),
     [tasks]
+  );
+
+  const automationSignals = useMemo(
+    () => getProactiveAutomationSignals(tasks, goals, today()),
+    [tasks, goals]
   );
 
   const filteredTasks = useMemo(() => {
@@ -1173,6 +1199,13 @@ function App() {
                     <span>COMPLETION</span>
                   </div>
                 </section>
+
+                {automationSignals.length > 0 && (
+                  <section className="automation-feed">
+                    <div className="section-header"><div><span className="eyebrow">PROACTIVE AUTOMATION</span><h2>LifeOS noticed</h2></div><span>{automationSignals.length} insight(s)</span></div>
+                    {automationSignals.map(signal => <div className="automation-feed-item" key={signal.id}><strong>{signal.title}</strong><p>{signal.message}</p></div>)}
+                  </section>
+                )}
 
                 <section className="stats-grid">
                   <div className="stat-card">

@@ -596,7 +596,7 @@ function App() {
 
         <div className="sidebar-footer">
           <span className="online-dot" />
-          LOCAL STORAGE ACTIVE
+          INDEXEDDB LOCAL DATABASE
           <small>Your data stays on this device</small>
         </div>
       </aside>
@@ -629,6 +629,8 @@ function App() {
             </button>
           )}
         </header>
+
+        {storageError && <div className="schedule-alert conflict-alert" role="alert">{storageError}</div>}
 
         {active === 'Calendar' ? (
           <section className="calendar-page">

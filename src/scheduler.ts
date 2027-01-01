@@ -48,6 +48,17 @@ export function buildDailySchedule(
 
   if (end <= start) end += 1440;
 
+  const now = new Date();
+  const localToday = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0')
+  ].join('-');
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  const scheduleStart = date === localToday
+    ? Math.max(start, currentMinutes)
+    : start;
+
   const pending = tasks
     .filter(task => task.date === date && task.status !== 'done')
     .slice()
@@ -56,7 +67,7 @@ export function buildDailySchedule(
       a.createdAt - b.createdAt
     );
 
-  let cursor = start;
+  let cursor = scheduleStart;
   const scheduled: ScheduledTask[] = [];
   const overflow: Task[] = [];
 
@@ -86,6 +97,8 @@ export function buildDailySchedule(
   return {
     scheduled,
     overflow,
-    availableMinutes: end - start
+    availableMinutes: Math.max(0, end - scheduleStart),
+    startMinutes: scheduleStart,
+    endMinutes: end
   };
 }

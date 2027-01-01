@@ -41,7 +41,7 @@ function loadGoogleIdentity(): Promise<void> {
   });
 }
 
-export async function connectGoogleDrive(clientId: string): Promise<void> {
+export async function connectGoogleDrive(clientId: string, silent = false): Promise<void> {
   if (!clientId) throw new Error('Google Drive is not configured yet. Add the GOOGLE_CLIENT_ID repository variable.');
   await loadGoogleIdentity();
   const oauth = window.google?.accounts?.oauth2;
@@ -59,7 +59,7 @@ export async function connectGoogleDrive(clientId: string): Promise<void> {
         resolve();
       }
     });
-    tokenClient.requestAccessToken({ prompt: 'consent' });
+    tokenClient.requestAccessToken(silent ? { prompt: '' } : { prompt: 'consent' });
   });
 }
 
